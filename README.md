@@ -6,7 +6,7 @@
 
 - [Vue 3](https://vuejs.org/) — 前端框架
 - [Vite](https://vite.dev/) — 构建工具
-- [PostCSS](https://postcss.org/) + Autoprefixer — CSS 处理
+- [Lightning CSS](https://lightningcss.dev/) — CSS 处理
 
 ## Credits
 

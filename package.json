@@ -9,11 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "vue": "^3.5.43"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^6.0.10",
-    "autoprefixer": "^10.6.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "vite": "^8"
   }
 }

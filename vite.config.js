@@ -5,6 +5,19 @@ export default defineConfig({
   plugins: [vue()],
   base: './',
   define: {
-    __VUE_OPTIONS_API__: false
-  }
+    __VUE_OPTIONS_API__: false,
+  },
+  build: {
+    chunkSizeWarningLimit: 650,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ },
+            { name: 'miuix', test: /[\\/]node_modules[\\/](miuix-vue|motion-v)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 })

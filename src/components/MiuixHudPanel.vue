@@ -588,7 +588,6 @@ const onTimeKeyDown = (e) => {
   padding: 18px 22px;
   background: rgba(18, 26, 46, 0.56);
   backdrop-filter: blur(28px) saturate(155%);
-  -webkit-backdrop-filter: blur(28px) saturate(155%);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #f6f8ff;
   transform-origin: 50% calc(100% + 8px);

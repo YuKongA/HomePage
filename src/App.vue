@@ -476,7 +476,6 @@ onBeforeUnmount(() => {
   border-radius: inherit;
   background: var(--surface-nav);
   backdrop-filter: blur(28px) saturate(155%);
-  -webkit-backdrop-filter: blur(28px) saturate(155%);
   border: 1px solid var(--border-nav);
   opacity: 0;
   pointer-events: none;
@@ -692,7 +691,6 @@ onBeforeUnmount(() => {
   border-radius: 26px;
   background: rgba(18, 26, 46, 0.56);
   backdrop-filter: blur(28px) saturate(155%);
-  -webkit-backdrop-filter: blur(28px) saturate(155%);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #f6f8ff;
   transform-origin: 50% -8px;

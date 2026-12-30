@@ -4,6 +4,9 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   base: './',
+  css: {
+    transformer: 'lightningcss',
+  },
   define: {
     __VUE_OPTIONS_API__: false,
   },

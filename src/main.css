@@ -35,6 +35,7 @@
 
 :root {
   --accent: #3482ff;
+  --accent-fill: color-mix(in srgb, var(--accent) 63%, #0b172d);
   transition:
     --accent 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     --m-color-primary 0.45s cubic-bezier(0.32, 0.72, 0, 1),
@@ -184,7 +185,7 @@ img {
 }
 
 .action-btn--primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #ffffff;
 }
 
@@ -313,7 +314,7 @@ html.is-keyboard-nav [role='slider']:focus-visible {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }

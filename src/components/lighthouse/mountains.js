@@ -53,7 +53,7 @@ function noise(x) {
   return (a + (b - a) * t * t * (3 - 2 * t)) / 2147483648
 }
 
-function buildRange({ depth, thickness, step, crest }, band, quad) {
+function buildRange({ depth, thickness, step, crest }, band, quad, silhouette) {
   const rows = 14
   const dz = thickness / rows
   const point = new THREE.Vector3()
@@ -85,6 +85,14 @@ function buildRange({ depth, thickness, step, crest }, band, quad) {
   const backEdge = point.z - 4 * dz
   const height = (i, j) => i < 0 || i >= columns || j < 0 || j >= rows ? 0 : heights[j * columns + i]
   const snap = h => Math.round(h / terrace) * terrace
+  // Project each crest onto its range's summit plane. Sharing the plane
+  // keeps adjacent columns watertight from both ends of the orbit.
+  for (let i = 0; i < columns; i++) {
+    let peak = 0
+    for (let j = 1; j < rows; j++) if (height(i, j) > height(i, peak)) peak = j
+    const top = snap(height(i, peak))
+    if (top) silhouette(x[i], 0, backEdge + 5 * dz, x[i + 1] - x[i], top, 0, 0, 0, 0, band)
+  }
   for (let j = 0; j < rows; j++) {
     const z = backEdge + j * dz
     for (let i = 0; i < columns; i++) {
@@ -112,20 +120,30 @@ function buildRange({ depth, thickness, step, crest }, band, quad) {
 export function createMountains(uniforms) {
   // The camera always looks down -Z, including the reflection pass. Emit only
   // exposed tops, side steps and forward cliffs, batched into one draw call.
-  const origins = [], extents = [], slopes = []
-  function quad(x, y, z, w, h, d, dx, dz, valley, band) {
-    origins.push(x, y, z)
-    extents.push(w, h, d)
-    slopes.push(dx, dz, valley, band)
+  function batch() {
+    const origins = [], extents = [], slopes = []
+    function quad(x, y, z, w, h, d, dx, dz, valley, band) {
+      origins.push(x, y, z)
+      extents.push(w, h, d)
+      slopes.push(dx, dz, valley, band)
+    }
+    function mesh(material, layer) {
+      const geometry = new THREE.InstancedBufferGeometry()
+      geometry.setIndex([0, 1, 2, 2, 1, 3])
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0, 1,1,0], 3))
+      geometry.setAttribute('origin', new THREE.InstancedBufferAttribute(new Float32Array(origins), 3))
+      geometry.setAttribute('extent', new THREE.InstancedBufferAttribute(new Float32Array(extents), 3))
+      geometry.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(slopes), 4))
+      geometry.instanceCount = origins.length / 3
+      const result = new THREE.Mesh(geometry, material)
+      result.frustumCulled = false
+      result.layers.set(layer)
+      return result
+    }
+    return { quad, mesh }
   }
-  ranges.forEach((range, band) => buildRange(range, band, quad))
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.setIndex([0, 1, 2, 2, 1, 3])
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0, 1,1,0], 3))
-  geometry.setAttribute('origin', new THREE.InstancedBufferAttribute(new Float32Array(origins), 3))
-  geometry.setAttribute('extent', new THREE.InstancedBufferAttribute(new Float32Array(extents), 3))
-  geometry.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(slopes), 4))
-  geometry.instanceCount = origins.length / 3
+  const terrain = batch(), mirror = batch()
+  ranges.forEach((range, band) => buildRange(range, band, terrain.quad, mirror.quad))
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: `
@@ -147,7 +165,7 @@ export function createMountains(uniforms) {
     fragmentShader: `
       varying vec3 world;
       flat varying vec3 relief;
-      uniform float day, night;
+      uniform float day, night, dawn;
       uniform vec3 sun, mist, keyColor;
       void main() {
         vec3 ray = world-cameraPosition;
@@ -158,16 +176,14 @@ export function createMountains(uniforms) {
         vec3 color = mix(vec3(.78,.465,.56),vec3(.255,.27,.412),range);
         color += facing * vec3(.225,.115,.079) * (.25+.75*basin);
         color = mix(color,mix(vec3(.27,.335,.51),vec3(.104,.149,.263),range),night);
-        color = mix(color,mix(vec3(.676,.811,.921),vec3(.285,.46,.636),range),day);
+        color = mix(color,mix(vec3(.636,.781,.903),vec3(.263,.44,.61),range),day);
+        color += dawn*mix(vec3(-.14,.085,.15),vec3(.005,.063,.083),range);
         float contrast = .091+.081*day-.046*night;
         color += contrast * (relief.y + keyColor * relief.x * .59);
-        vec3 fog = mist + facing*(dusk*vec3(.345,.19,.124)+night*vec3(.04,.062,.09));
+        vec3 fog = mist + facing*((dusk-dawn)*vec3(.345,.19,.124)+dawn*vec3(.21,.15,.085)+night*vec3(.04,.062,.09));
         float lowMist = basin*(.18+.25*facing) + .06*(1.-range);
         gl_FragColor = vec4(mix(color,fog,lowMist),1.);
       }`,
   })
-  const mesh = new THREE.Mesh(geometry, material)
-  mesh.frustumCulled = false
-  mesh.layers.enable(1)
-  return mesh
+  return [terrain.mesh(material, 0), mirror.mesh(material, 1)]
 }

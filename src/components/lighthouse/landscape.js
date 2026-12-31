@@ -150,8 +150,9 @@ function buildTender(box) {
   }
 }
 
-function buildCoast(box, random) {
-  const step = 0.52
+const step = .52
+
+function buildCoast(box, random, inlandBox) {
   const rise = 0.19
   const cells = new Map()
   const key = (x, z) => x * 256 + z
@@ -349,8 +350,45 @@ function buildCoast(box, random) {
       const sides = obstruction(id + dx, h) + obstruction(id + dz, h)
       corners[i] = 1 - Math.min(0.56, occlusion + 0.51 * sides + 0.24 * obstruction(id + dx + dz, h))
     }
-    emitGround(box, cell, Math.min(base, h - 1), edge, rise, step, corners, groundSeeds)
+    // The reflected eye is below sea level. A cap surrounded by equally
+    // high or higher cells cannot be seen through the outer cliff.
+    emitGround(edge ? box : inlandBox, cell, Math.min(base, h - 1), edge, rise, step, corners, groundSeeds)
   }
+  return cells
+}
+
+// One texel per ground cell. Include a border beyond the last headland so
+// clamped samples in the open sea return zero, not a streak of shallow water.
+const coastSize = 176
+const coastCenterZ = -24
+export const coastGLSL = `
+  uniform sampler2D coastMap;
+  float shoreWeight(vec2 p) {
+    vec2 uv = (p / ${step} + vec2(.5,${.5 - coastCenterZ})) / ${coastSize}. + .5;
+    return texture2D(coastMap,uv).r;
+  }
+`
+
+function bakeShallows(cells) {
+  const data = new Uint8Array(coastSize * coastSize)
+  const radius = 6
+  const brush = []
+  for (let z = -radius; z <= radius; z++) for (let x = -radius; x <= radius; x++) {
+    const t = Math.max(0, 1 - Math.hypot(x, z) / radius)
+    if (t) brush.push([z * coastSize + x, Math.round(255 * t * t * (3 - 2 * t))])
+  }
+  for (const { x, z, id } of cells.values()) {
+    if (cells.has(id - 1) && cells.has(id + 1) && cells.has(id - 256) && cells.has(id + 256)) continue
+    const center = (Math.round(z / step) - coastCenterZ + coastSize / 2) * coastSize + Math.round(x / step) + coastSize / 2
+    for (const [delta, weight] of brush) {
+      const i = center + delta
+      if (data[i] < weight) data[i] = weight
+    }
+  }
+  const map = new THREE.DataTexture(data, coastSize, coastSize, THREE.RedFormat)
+  map.minFilter = map.magFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  return map
 }
 
 export function buildLandscape(material) {
@@ -372,9 +410,14 @@ export function buildLandscape(material) {
   buildLighthouse(box)
   buildApproach(box)
   buildPier(box)
-  buildCoast(box, random)
   buildReefs(box)
   buildTender(box)
+  const inland = []
+  function inlandBox(x, base, z, w, h, d, palette, kind, shade, corners) {
+    inland.push(kinds.length)
+    box(x, base, z, w, h, d, palette, kind, shade, corners)
+  }
+  const cells = buildCoast(box, random, inlandBox)
 
   const cube = new THREE.BoxGeometry()
   const geometry = new THREE.InstancedBufferGeometry()
@@ -390,7 +433,26 @@ export function buildLandscape(material) {
   for (const [i, face] of ['front', 'side', 'top'].entries()) {
     geometry.setAttribute(face, new THREE.InstancedBufferAttribute(new Uint8Array(colors[i]), 3, true))
   }
+  // Partition all attributes identically, once. Both passes then draw from
+  // the same GPU buffers, with a shorter instance range for the mirror.
+  const mirrorCount = kinds.length - inland.length
+  for (const attribute of Object.values(geometry.attributes)) {
+    if (!attribute.isInstancedBufferAttribute) continue
+    const { array, itemSize } = attribute
+    let end = kinds.length, tail = inland.length - 1
+    for (const i of inland) {
+      if (i >= mirrorCount) break
+      while (inland[tail] === end - 1) { end--; tail-- }
+      end--
+      for (let k = 0; k < itemSize; k++) {
+        const a = i * itemSize + k, b = end * itemSize + k
+        const temp = array[a]
+        array[a] = array[b]
+        array[b] = temp
+      }
+    }
+  }
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false // The instance offsets extend beyond the unit box bounds.
-  return mesh
+  return { mesh, mirrorCount, coastMap: bakeShallows(cells) }
 }

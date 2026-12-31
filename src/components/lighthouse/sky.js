@@ -17,7 +17,7 @@ export function createSky(uniforms) {
       }`,
     fragmentShader: `
       uniform sampler2D skyAtlas;
-      uniform float time, day, night, radius, light, sunVis, moonVis, sunRadius, moonRadius;
+      uniform float time, day, night, dawn, light, sunVis, moonVis, sunRadius, moonRadius;
       uniform vec3 sun, sunPos, moonPos, keyColor, eye, mist;
       varying vec3 ray;
       ${beamGLSL}
@@ -53,6 +53,7 @@ export function createSky(uniforms) {
         vec3 moonTint = vec3(.154,.211,.37) + keyColor*(.055*top+.21*halo) - .036*core;
         vec3 daylight = vec3(.88,.935,.99) + .096*top - vec3(.104,.071,.025)*bottom*core;
         vec3 tint = mix(mix(duskTint,moonTint,night),daylight,day);
+        tint += dawn*vec3(-.05,.075,.107);
         return mix(sky,tint,weight*layer.r);
       }
 
@@ -103,6 +104,8 @@ export function createSky(uniforms) {
         vec3 blue = mix(vec3(.79,.909,.984),vec3(.136,.467,.837),smoothstep(-.035,.32,h));
         c = mix(c,blue+vec3(.22,.16,.075)*sunHalo,day);
 
+        // Silver upper air and a narrow apricot horizon, rather than evening rose.
+        c += dawn * mix(vec3(-.036,.115,.081),vec3(.022,.127,.146),smoothstep(.01,.26,h));
         float dusk = 1.-night-day;
         float horizon = 1.-smoothstep(.02,.164,p.y);
         c = mix(c,mist+vec3(.28,.15,.09)*dusk*sunHalo,.15*horizon);

@@ -162,8 +162,8 @@
             :style="{ '--p': normalizedHour }"
             :aria-label="copy.time"
             aria-valuemin="0"
-            aria-valuemax="24"
-            :aria-valuenow="Number(hour.toFixed(2))"
+            :aria-valuemax="lastHour"
+            :aria-valuenow="Math.min(hour, lastHour)"
             :aria-valuetext="`${periodLabel} ${formattedClock}`"
             @pointerdown="onTimeDown"
             @pointermove="onTimeMove"
@@ -337,7 +337,7 @@ const normalizedHour = computed(() =>
 )
 
 const formattedClock = computed(() => {
-  const totalMins = Math.round((((props.hour % 24) + 24) % 24) * 60) % (24 * 60)
+  const totalMins = Math.min(1439, Math.floor(props.hour * 60 + 1e-8))
   const hh = String(Math.floor(totalMins / 60)).padStart(2, '0')
   const mm = String(totalMins % 60).padStart(2, '0')
   return `${hh}:${mm}`
@@ -409,7 +409,7 @@ let bCommitted = false
 const emitBrightness = (val) => {
   const clamped = Math.round(Math.max(0, Math.min(100, val)))
   if (clamped !== props.brightness) emit('update:brightness', clamped)
-  if (clamped > 0 && !props.lit) emit('update:lit', true)
+  if ((clamped > 0) !== props.lit) emit('update:lit', clamped > 0)
 }
 
 const updateBrightFromPointer = (e) => {
@@ -498,9 +498,9 @@ let tDownX = 0
 let tDownY = 0
 let tCommitted = false
 
+const lastHour = 23 + 59 / 60
 const emitHour = (val) => {
-  const clamped = Math.max(0, Math.min(23.99, val))
-  emit('update:hour', clamped)
+  emit('update:hour', Math.max(0, Math.min(lastHour, val)))
 }
 
 const updateTimeFromPointer = (e) => {
@@ -509,7 +509,7 @@ const updateTimeFromPointer = (e) => {
   const rect = el.getBoundingClientRect()
   const usable = Math.max(1, rect.width - 28)
   const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 14) / usable))
-  emitHour(ratio * 24)
+  emitHour(Math.round(ratio * 1440) / 60)
 }
 
 const onTimeDown = (e) => {
@@ -566,16 +566,16 @@ const onTimeUp = (e) => {
 const onTimeKeyDown = (e) => {
   if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
     e.preventDefault()
-    emitHour((props.hour + 0.5) % 24)
+    emitHour(props.hour + 0.5)
   } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
     e.preventDefault()
-    emitHour((props.hour + 23.5) % 24)
+    emitHour(props.hour - 0.5)
   } else if (e.key === 'Home') {
     e.preventDefault()
     emitHour(0)
   } else if (e.key === 'End') {
     e.preventDefault()
-    emitHour(23.75)
+    emitHour(lastHour)
   }
 }
 </script>
@@ -693,8 +693,10 @@ const onTimeKeyDown = (e) => {
   transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.18s ease;
 }
 
-.hud-header-toggle:hover .hud-chevron {
-  opacity: 0.95;
+@media (hover: hover) {
+  .hud-header-toggle:hover .hud-chevron {
+    opacity: 0.95;
+  }
 }
 
 .hud-chevron.rotated {
@@ -705,7 +707,7 @@ const onTimeKeyDown = (e) => {
   margin-top: 2px;
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
-  opacity: 0.72;
+  opacity: 0.92;
 }
 
 .hud-switch-wrap {
@@ -783,7 +785,7 @@ const onTimeKeyDown = (e) => {
 }
 
 .hud-mini-btn.active {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #ffffff;
 }
 
@@ -854,6 +856,26 @@ const onTimeKeyDown = (e) => {
   .hud-card {
     padding: 16px 18px;
     border-radius: 22px;
+  }
+}
+
+@media (max-width: 380px) {
+  .hud-cycle-text {
+    display: none;
+  }
+
+  .hud-header,
+  .hud-header-toggle {
+    gap: 8px;
+  }
+
+  .hud-row-label {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .hud-value {
+    margin-inline-start: auto;
   }
 }
 

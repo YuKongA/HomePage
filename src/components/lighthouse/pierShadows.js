@@ -17,7 +17,7 @@ export const pierShadowGLSL = `
 `
 
 export function createPierVisibility(geometry) {
-  const { center, size } = geometry.attributes
+  const { center, size, kind } = geometry.attributes
   const data = new Uint8Array(resolution * resolution * 4).fill(255)
   const pixel = v => Math.max(0, Math.min(resolution, Math.ceil(v + resolution / 2 - .5)))
   for (let channel = 0; channel < 4; channel++) {
@@ -26,13 +26,14 @@ export function createPierVisibility(geometry) {
     const dx = (channel % 2 ? 1 : -1) * lampOffset
     const lightHeight = pierLamp.y - plane
     for (let i = 0; i < geometry.instanceCount; i++) {
+      if (kind.getX(i) >= 10) continue // The moving hull casts its own water contact.
       const x = center.getX(i) - pierLamp.x, z = center.getZ(i) - pierLamp.z
       const w = size.getX(i) / 2, d = size.getZ(i) / 2
       if (Math.max(Math.abs(x) - w, Math.abs(z) - d) * scale > resolution / 2) continue
       const bottom = Math.max(plane, center.getY(i) - size.getY(i) / 2)
       const top = center.getY(i) + size.getY(i) / 2
       // The emitting housing isn't an obstacle. Keep the slender posts,
-      // their bases, all other piles, the shore and the hull in the mask.
+      // their bases, all other piles and the shore in the mask.
       if (top <= plane + .001 || bottom >= pierLamp.y - .001) continue
       if (Math.abs(x - dx) < .15 && Math.abs(z) < .15 && top > pierLamp.y - .146) continue
       const near = lightHeight / (pierLamp.y - bottom)

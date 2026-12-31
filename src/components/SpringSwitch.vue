@@ -18,7 +18,9 @@
     @keydown.space.prevent="toggle"
     @keydown.enter.prevent="toggle"
   >
+    <div v-if="reduced" class="m-switch__thumb" :style="{ transform: `translateX(${thumbX}px)` }" />
     <Motion
+      v-else
       class="m-switch__thumb"
       :initial="false"
       :animate="{ x: thumbX, scale: thumbScale }"
@@ -28,8 +30,14 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Motion } from 'motion-v'
+
+const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reduced = ref(preference.matches)
+const syncMotion = () => { reduced.value = preference.matches }
+preference.addEventListener('change', syncMotion)
+onBeforeUnmount(() => preference.removeEventListener('change', syncMotion))
 
 const TRAVEL = 21
 const HALF_TRAVEL = 10.5

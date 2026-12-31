@@ -4,6 +4,7 @@ import { referenceRay } from './view.js'
 // Positions are art-directed in the calibrated opening frame. All passes sample
 // one world-space direction, including the mirrored camera and the shadow map.
 const presets = {
+  dawn: { direction: referenceRay(505, 315), key: 0xffdeb0, fog: 0x939ec1, radius: 0.033 },
   dusk: { direction: referenceRay(727, 311), key: 0xffbc85, fog: 0x977696, radius: 0.036 },
   night: { direction: referenceRay(880, 167), key: 0xbbdaff, fog: 0x394875, radius: 0.025 },
   day: { direction: referenceRay(646, 143), key: 0xfff6df, fog: 0xa3c8df, radius: 0.029 },
@@ -17,14 +18,13 @@ for (const preset of Object.values(presets)) {
 
 // Horizon rise/set anchors so the sun and moon travel along separate sky arcs.
 const dawnRise = referenceRay(440, 445).normalize()
-const dawnGlow = referenceRay(505, 315).normalize()
 const duskSet = referenceRay(750, 465).normalize()
 const moonRise = referenceRay(1120, 455).normalize()
 const moonSet = referenceRay(620, 455).normalize()
 
 const sunTrack = [
   { h: 5.0, v: dawnRise },
-  { h: 6.25, v: dawnGlow },
+  { h: 6.25, v: presets.dawn.direction },
   { h: 12.0, v: presets.day.direction },
   { h: 18.25, v: presets.dusk.direction },
   { h: 19.6, v: duskSet },
@@ -67,150 +67,67 @@ function sampleMoonPos(nh, out) {
     .normalize()
 }
 
-function sampleHour(hour) {
-  const h = ((hour % 24) + 24) % 24
-  const nh = h >= 12 ? h - 24 : h
-  const day = smoothstep(6.25, 8.5, h) * (1 - smoothstep(16.25, 18.25, h))
-  const night = Math.min(1, (1 - smoothstep(4.5, 6.25, h)) + smoothstep(18.75, 20.5, h))
-  const dusk = Math.max(0, 1 - day - night)
-  const sunVis = smoothstep(5.3, 6.0, h) * (1 - smoothstep(18.75, 19.45, h))
-  const moonVis = smoothstep(-5.0, -3.7, nh) * (1 - smoothstep(4.5, 5.7, nh))
-  return { h, nh, day, dusk, night, sunVis, moonVis }
-}
-
-const _dir = new THREE.Vector3()
-const _sunPos = new THREE.Vector3()
-const _moonPos = new THREE.Vector3()
-const _key = new THREE.Color()
-const _fog = new THREE.Color()
+const hours = { dawn: 6.25, day: 12, dusk: 18.25, night: 0 }
+const scalars = ['day', 'night', 'dawn', 'sunVis', 'moonVis', 'sunRadius']
 
 export function createAtmosphere(initial) {
   const uniforms = {
-    day: { value: 0 },
-    night: { value: 0 },
     sun: { value: new THREE.Vector3() },
     sunPos: { value: new THREE.Vector3() },
     moonPos: { value: new THREE.Vector3() },
-    sunVis: { value: 0 },
-    moonVis: { value: 0 },
-    sunRadius: { value: presets.dusk.radius },
-    moonRadius: { value: presets.night.radius },
     keyColor: { value: new THREE.Color() },
     mist: { value: new THREE.Color() },
-    radius: { value: 0 },
+    moonRadius: { value: presets.night.radius },
   }
-  const { day, night, sun, sunPos, moonPos, sunVis, moonVis, sunRadius, moonRadius, keyColor, mist, radius } = uniforms
-  const lastShadowDir = new THREE.Vector3()
-
-  function evaluate(source) {
-    if (typeof source === 'number') {
-      const w = sampleHour(source)
-      sampleSunPos(w.h, _sunPos)
-      sampleMoonPos(w.nh, _moonPos)
-      // Directional light follows the sun while it's up and transitions to the moon at night
-      const moonWeight = smoothstep(0.35, 0.7, w.night)
-      _dir.copy(_sunPos).lerp(_moonPos, moonWeight).normalize()
-      _key.setRGB(
-        presets.day.key.r * w.day + presets.dusk.key.r * w.dusk + presets.night.key.r * w.night,
-        presets.day.key.g * w.day + presets.dusk.key.g * w.dusk + presets.night.key.g * w.night,
-        presets.day.key.b * w.day + presets.dusk.key.b * w.dusk + presets.night.key.b * w.night
-      )
-      _fog.setRGB(
-        presets.day.fog.r * w.day + presets.dusk.fog.r * w.dusk + presets.night.fog.r * w.night,
-        presets.day.fog.g * w.day + presets.dusk.fog.g * w.dusk + presets.night.fog.g * w.night,
-        presets.day.fog.b * w.day + presets.dusk.fog.b * w.dusk + presets.night.fog.b * w.night
-      )
-      const sRad = presets.dusk.radius + (presets.day.radius - presets.dusk.radius) * w.day
-      return {
-        day: w.day,
-        night: w.night,
-        sunVis: w.sunVis,
-        moonVis: w.moonVis,
-        sunRadius: sRad,
-        moonRadius: presets.night.radius,
-        radius: sRad * (1 - moonWeight) + presets.night.radius * moonWeight,
-      }
-    }
-    const preset = presets[source] ?? presets.dusk
-    const isNight = source === 'night'
-    const isDay = source === 'day'
-    _dir.copy(preset.direction)
-    _sunPos.copy(isNight ? duskSet : preset.direction)
-    _moonPos.copy(isNight ? presets.night.direction : moonRise)
-    _key.copy(preset.key)
-    _fog.copy(preset.fog)
-    return {
-      day: Number(isDay),
-      night: Number(isNight),
-      sunVis: isNight ? 0 : 1,
-      moonVis: isNight ? 1 : 0,
-      sunRadius: isDay ? presets.day.radius : presets.dusk.radius,
-      moonRadius: presets.night.radius,
-      radius: preset.radius,
-    }
+  for (const name of scalars) uniforms[name] = { value: 0 }
+  const target = {
+    sun: new THREE.Vector3(), sunPos: new THREE.Vector3(), moonPos: new THREE.Vector3(),
+    keyColor: new THREE.Color(), mist: new THREE.Color(),
   }
+  let sampledHour, settled = false
 
-  function applyImmediate(source) {
-    const target = evaluate(source)
-    day.value = target.day
-    night.value = target.night
-    sun.value.copy(_dir)
-    sunPos.value.copy(_sunPos)
-    moonPos.value.copy(_moonPos)
-    sunVis.value = target.sunVis
-    moonVis.value = target.moonVis
-    sunRadius.value = target.sunRadius
-    moonRadius.value = target.moonRadius
-    keyColor.value.copy(_key)
-    mist.value.copy(_fog)
-    radius.value = target.radius
-    lastShadowDir.copy(sun.value)
+  function sample(hour) {
+    sampledHour = hour
+    const h = hour >= 0 && hour < 24 ? hour : ((hour % 24) + 24) % 24
+    const nh = h >= 12 ? h - 24 : h
+    const day = smoothstep(6.25, 8.5, h) * (1 - smoothstep(16.25, 18.25, h))
+    const night = 1 - smoothstep(4.5, 6.25, h) + smoothstep(18.75, 20.5, h)
+    const twilight = h < 12 ? presets.dawn : presets.dusk
+    target.day = day
+    target.night = night
+    target.dawn = h < 12 ? 1 - day - night : 0
+    target.sunVis = smoothstep(5.3, 6, h) * (1 - smoothstep(18.75, 19.45, h))
+    target.moonVis = smoothstep(-5, -3.7, nh) * (1 - smoothstep(4.5, 5.7, nh))
+    target.sunRadius = twilight.radius + (presets.day.radius - twilight.radius) * day
+    sampleSunPos(h, target.sunPos)
+    sampleMoonPos(nh, target.moonPos)
+    // Only terrain lighting shares a direction. The sky and bay use both bodies.
+    target.sun.copy(target.sunPos).lerp(target.moonPos, smoothstep(.35, .7, night)).normalize()
+    target.keyColor.copy(twilight.key).lerp(presets.day.key, day).lerp(presets.night.key, night)
+    target.mist.copy(twilight.fog).lerp(presets.day.fog, day).lerp(presets.night.fog, night)
+    settled = false
   }
-
-  applyImmediate(initial)
 
   function update(source, blend) {
-    const target = evaluate(source)
-    const diff =
-      Math.abs(target.day - day.value) +
-      Math.abs(target.night - night.value) +
-      Math.abs(target.sunVis - sunVis.value) +
-      Math.abs(target.moonVis - moonVis.value) +
-      sunPos.value.distanceTo(_sunPos) +
-      moonPos.value.distanceTo(_moonPos)
-    if (diff < 0.0008) {
-      day.value = target.day
-      night.value = target.night
-      sun.value.copy(_dir)
-      sunPos.value.copy(_sunPos)
-      moonPos.value.copy(_moonPos)
-      sunVis.value = target.sunVis
-      moonVis.value = target.moonVis
-      sunRadius.value = target.sunRadius
-      moonRadius.value = target.moonRadius
-      keyColor.value.copy(_key)
-      mist.value.copy(_fog)
-      radius.value = target.radius
-    } else {
-      day.value += (target.day - day.value) * blend
-      night.value += (target.night - night.value) * blend
-      sun.value.lerp(_dir, blend).normalize()
-      sunPos.value.lerp(_sunPos, blend).normalize()
-      moonPos.value.lerp(_moonPos, blend).normalize()
-      sunVis.value += (target.sunVis - sunVis.value) * blend
-      moonVis.value += (target.moonVis - moonVis.value) * blend
-      sunRadius.value += (target.sunRadius - sunRadius.value) * blend
-      moonRadius.value += (target.moonRadius - moonRadius.value) * blend
-      keyColor.value.lerp(_key, blend)
-      mist.value.lerp(_fog, blend)
-      radius.value += (target.radius - radius.value) * blend
+    const hour = typeof source === 'number' ? source : hours[source] ?? hours.dusk
+    if (hour !== sampledHour) sample(hour)
+    if (settled) return
+    const { sun, sunPos, moonPos, keyColor, mist } = uniforms
+    let remaining = 0
+    for (const name of scalars) {
+      const delta = target[name] - uniforms[name].value
+      uniforms[name].value += delta * blend
+      remaining += Math.abs(delta)
     }
-    if (sun.value.distanceTo(lastShadowDir) > 0.006) {
-      lastShadowDir.copy(sun.value)
-      return true
-    }
-    return false
+    sun.value.lerp(target.sun, blend).normalize()
+    sunPos.value.lerp(target.sunPos, blend).normalize()
+    moonPos.value.lerp(target.moonPos, blend).normalize()
+    keyColor.value.lerp(target.keyColor, blend)
+    mist.value.lerp(target.mist, blend)
+    settled = blend === 1 || (remaining < .0001 && sunPos.value.distanceToSquared(target.sunPos) < 1e-9 &&
+      moonPos.value.distanceToSquared(target.moonPos) < 1e-9 && sun.value.distanceToSquared(target.sun) < 1e-9)
   }
+  update(initial, 1)
   return { uniforms, update }
 }
 
@@ -222,6 +139,9 @@ export function createShadows() {
     depthTexture: new THREE.DepthTexture(resolution, resolution, THREE.UnsignedIntType),
     format: THREE.RedFormat,
   })
+  // Filter visibility, not depth, so sub-texel motion changes edge coverage.
+  target.depthTexture.compareFunction = THREE.LessEqualCompare
+  target.depthTexture.minFilter = target.depthTexture.magFilter = THREE.LinearFilter
   const light = new THREE.OrthographicCamera(-24, 24, 13, -13, 1, 85)
   light.layers.set(2)
   const focus = new THREE.Vector3(-1, 2, -4)
@@ -229,16 +149,19 @@ export function createShadows() {
     colorWrite: false,
     vertexShader: `
       attribute vec3 center, size;
+      attribute float kind;
       void main() {
+        if (kind >= 10.) { gl_Position = vec4(2.,2.,2.,1.); return; }
         gl_Position = projectionMatrix * viewMatrix * vec4(center + position * size, 1.);
       }`,
     fragmentShader: 'void main() { gl_FragColor = vec4(0.); }',
   })
   const matrix = new THREE.Matrix4()
   const uniforms = { shadowDepth: { value: target.depthTexture }, lightMatrix: { value: matrix } }
-  let valid = false
-  function render(renderer, scene, direction, changed) {
-    if (valid && !changed) return
+  const renderedDirection = new THREE.Vector3()
+  function render(renderer, scene, direction) {
+    // Even a small angular step moves a long shadow by several pixels.
+    if (renderedDirection.equals(direction)) return
     light.position.copy(focus).addScaledVector(direction, 43)
     light.lookAt(focus)
     scene.overrideMaterial = depth
@@ -246,17 +169,22 @@ export function createShadows() {
     renderer.render(scene, light)
     scene.overrideMaterial = null
     matrix.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-    valid = true
+    renderedDirection.copy(direction)
   }
   return {
     uniforms, render,
-    invalidate() { valid = false },
+    resize(size) {
+      if (target.width === size) return
+      target.setSize(size, size)
+      renderedDirection.set(0, 0, 0)
+    },
+    invalidate() { renderedDirection.set(0, 0, 0) },
     dispose() { depth.dispose(); target.dispose() },
   }
 }
 
 export const shadowGLSL = `
-  uniform sampler2D shadowDepth;
+  uniform highp sampler2DShadow shadowDepth;
   uniform mat4 lightMatrix;
   float shadowAt(vec3 position, vec3 normal) {
     vec3 q = (lightMatrix * vec4(position + normal*.026, 1.)).xyz * .5 + .5;
@@ -264,11 +192,11 @@ export const shadowGLSL = `
     float fade = 1. - smoothstep(.45,.49,max(edge.x,edge.y));
     if (fade <= 0. || q.z <= 0. || q.z >= 1.) return 0.;
     vec2 texel = 1. / vec2(textureSize(shadowDepth, 0));
-    float occluded = 0.;
+    float visibility = 0.;
     for (int i=0; i<4; ++i) {
       vec2 delta = vec2(i%2, i/2) * 1.3 - .65;
-      occluded += step(texture2D(shadowDepth,q.xy+delta*texel).r, q.z-.00052);
+      visibility += texture(shadowDepth,vec3(q.xy+delta*texel, q.z-.00052));
     }
-    return occluded*.25*fade;
+    return (1.-visibility*.25)*fade;
   }
 `

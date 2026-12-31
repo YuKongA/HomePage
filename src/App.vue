@@ -9,7 +9,7 @@
         <a href="#top" class="nav-brand" @click="activeSection = ''">
           <img
             src="/YuKongA.webp"
-            alt="YuKongA"
+            alt=""
             width="26"
             height="26"
             decoding="async"
@@ -51,7 +51,7 @@
       </div>
     </header>
 
-    <!-- HERO: WebGPU North Shore Lighthouse + Floating Miuix Glass HUD -->
+    <!-- North Shore Lighthouse + floating glass HUD -->
     <section
       id="top"
       class="hero-stage"
@@ -66,6 +66,7 @@
         :hour="sceneHour"
         :pointer-x="pointerX"
         :pointer-y="pointerY"
+        @visibility="onSceneVisibility"
       />
 
       <!-- Bleed fade below the first 100svh viewport: invisible at rest on desktop & mobile, seamless when scrolling -->
@@ -75,7 +76,7 @@
         <!-- Keep the entire left half pure & unobstructed for the Lighthouse + Bridge + Sunset -->
         <div class="hero-stage-spacer" aria-hidden="true"></div>
 
-        <!-- Right column: Synchronized 3D floating HUD + identity lockup (no intermediate transform wrapper so backdrop-filter samples the WebGPU canvas) -->
+        <!-- Keep glass directly above the canvas for backdrop sampling. -->
         <div class="hero-right-col">
           <div class="hero-hud-slot">
             <MiuixHudPanel
@@ -185,14 +186,15 @@ const sceneHour = ref(initialHour)
 const isCycling = ref(false)
 const isLiveTime = ref(true)
 let cycleRaf = 0
-let cycleLastTime = 0
+let cycleStart = 0
+let sceneVisible = false
 let clockTimer = 0
 
 const atmosphere = computed(() => {
   const h = ((sceneHour.value % 24) + 24) % 24
   if (isLightHour(h)) return 'day'
-  if (h < 5.0 || h >= 19.5) return 'night'
-  return 'dusk'
+  if (h < 5 || h >= 19.5) return 'night'
+  return h < 7 ? 'dawn' : 'dusk'
 })
 
 // Lighthouse defaults to illuminated at dusk/night and off during bright daytime
@@ -254,7 +256,7 @@ const toggleLang = () => {
   document.documentElement.lang = lang.value === 'zh' ? 'zh-CN' : 'en'
 }
 
-let lastThemeIsLight = null
+let lastTheme
 
 const applyAccentCss = (hex) => {
   if (accentColor.value === hex && document.documentElement.style.getPropertyValue('--accent') === hex) return
@@ -271,9 +273,8 @@ const applyDynamicThemeForHour = (hour) => {
   const rootEl = document.documentElement
   const rootStyle = rootEl.style
 
-  if (lastThemeIsLight !== theme.isLight) {
-    const crossedBoundary = lastThemeIsLight !== null
-    lastThemeIsLight = theme.isLight
+  if (lastTheme?.isLight !== theme.isLight) {
+    const crossedBoundary = !!lastTheme
     setThemeMode(theme.isLight ? 'light' : 'dark')
     rootEl.classList.toggle('m-theme-dark', !theme.isLight)
     if (crossedBoundary) {
@@ -284,12 +285,11 @@ const applyDynamicThemeForHour = (hour) => {
     }
   }
 
-  rootStyle.setProperty('--bg-page', theme.bgPage)
-  rootStyle.setProperty('--surface-card', theme.surfaceCard)
-  rootStyle.setProperty('--surface-nav', theme.surfaceNav)
-  if (!hasManualAccent) {
-    applyAccentCss(theme.accent)
-  }
+  if (lastTheme?.bgPage !== theme.bgPage) rootStyle.setProperty('--bg-page', theme.bgPage)
+  if (lastTheme?.surfaceCard !== theme.surfaceCard) rootStyle.setProperty('--surface-card', theme.surfaceCard)
+  if (lastTheme?.surfaceNav !== theme.surfaceNav) rootStyle.setProperty('--surface-nav', theme.surfaceNav)
+  if (!hasManualAccent && (!lastTheme || theme.accent !== accentColor.value)) applyAccentCss(theme.accent)
+  lastTheme = theme
 }
 
 const stopCycle = () => {
@@ -300,19 +300,28 @@ const stopCycle = () => {
   }
 }
 
+// Anchor the 40 s tour to elapsed time, including time spent off screen.
+const cycleDuration = 40000
+const tickCycle = (now) => {
+  sceneHour.value = Math.max(0, now - cycleStart) % cycleDuration * 24 / cycleDuration
+  cycleRaf = requestAnimationFrame(tickCycle)
+}
+
+const onSceneVisibility = (visible) => {
+  sceneVisible = visible
+  if (!visible) {
+    cancelAnimationFrame(cycleRaf)
+    cycleRaf = 0
+  } else if (isCycling.value && !cycleRaf) {
+    tickCycle(performance.now())
+  }
+}
+
 const startCycle = () => {
   isLiveTime.value = false
   isCycling.value = true
-  cycleLastTime = performance.now()
-  const tick = (now) => {
-    if (!isCycling.value) return
-    const dt = Math.min((now - cycleLastTime) / 1000, 0.1)
-    cycleLastTime = now
-    // One complete 24-hour cycle every 40 seconds
-    sceneHour.value = (sceneHour.value + dt * (24 / 40)) % 24
-    cycleRaf = requestAnimationFrame(tick)
-  }
-  cycleRaf = requestAnimationFrame(tick)
+  cycleStart = performance.now() - sceneHour.value * cycleDuration / 24
+  if (sceneVisible) cycleRaf = requestAnimationFrame(tickCycle)
 }
 
 const toggleCycle = () => {
@@ -343,9 +352,8 @@ const resetBrightness = () => {
   if (!lighthouseLit.value) lighthouseLit.value = true
 }
 
-watch(sceneHour, (h) => {
-  applyDynamicThemeForHour(h)
-})
+// The sky interpolates continuously; page colours need only minute precision.
+watch(() => Math.floor(sceneHour.value * 60), minute => applyDynamicThemeForHour(minute / 60))
 
 const setAccentColor = (hex) => {
   hasManualAccent = true
@@ -559,7 +567,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-pill);
   font-size: var(--fs-meta);
   font-weight: 500;
-  opacity: 0.78;
+  opacity: 0.94;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
@@ -607,7 +615,7 @@ onBeforeUnmount(() => {
   color: inherit;
   font-size: var(--fs-meta);
   font-weight: 550;
-  opacity: 0.84;
+  opacity: 0.96;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -646,6 +654,33 @@ onBeforeUnmount(() => {
   padding: 96px 0 calc(64px + var(--hero-bleed));
 }
 
+/* Protect the navigation without tinting the sun, ridges or water. */
+.hero-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 130px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(#09163159, #09163140 38%, transparent);
+}
+
+.hero-stage--day {
+  --bay-sky: #287bd7;
+}
+
+.hero-stage--dawn {
+  --bay-sky: #4267ac;
+}
+
+.hero-stage--night {
+  --bay-sky: #080e29;
+}
+
+.hero-stage--day::before {
+  background: linear-gradient(#091631a6, #09163185 38%, #09163138 69%, transparent);
+}
+
 .hero-vignette {
   position: absolute;
   left: 0;
@@ -667,7 +702,9 @@ onBeforeUnmount(() => {
   z-index: 3;
   min-height: calc(100svh - 170px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 468px);
+  /* Keep the moon and the centre of its reflection outside the drawer. */
+  max-width: 1320px;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 32vw, 440px);
   align-items: center;
   gap: clamp(24px, 4vw, 56px);
 }
@@ -750,9 +787,11 @@ onBeforeUnmount(() => {
   font-size: var(--fs-meta);
   font-weight: 500;
   line-height: 1.3;
-  color: rgba(244, 247, 255, 0.84);
-  text-shadow: 0 1px 10px rgba(8, 14, 30, 0.45);
-  opacity: 0.82;
+  color: #f4f7ff;
+  text-shadow: 0 1px 4px #080e1e;
+  border-radius: var(--radius-pill);
+  background: rgba(8, 18, 40, 0.63);
+  opacity: 1;
   transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -782,7 +821,7 @@ onBeforeUnmount(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .scroll-cue:hover {
-    opacity: 1;
+    background: rgba(8, 18, 40, 0.76);
   }
 
   .scroll-cue:hover .scroll-cue-icon {
@@ -825,6 +864,8 @@ onBeforeUnmount(() => {
 
   .hero-overlay {
     grid-template-columns: 1fr;
+    /* Reserve the bay first. On short screens grow the page, not over the tower. */
+    padding-top: var(--bay-clearance);
     min-height: calc(100svh - 108px);
     align-content: end;
     gap: 16px;

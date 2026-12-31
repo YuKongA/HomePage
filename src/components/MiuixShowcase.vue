@@ -228,8 +228,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { MiuixIcon, MiuixSlider } from 'miuix-vue'
+import { useSpring } from '../composables/useSpring.js'
+import { buildInterpolatedPath, normalizeIconPath, smoothQuarterPath } from '../utils/variableSymbols.js'
 import SpringSwitch from './SpringSwitch.vue'
 import {
   ChevronForward,
@@ -292,62 +294,13 @@ const weightStops = [
 
 const weightKeyPoints = [weightMin, ...weightStops.map((s) => s.w), weightMax]
 const weightValue = ref(330)
-const animatedWeight = ref(330)
-
-let weightVel = 0
-let weightRaf = 0
-let weightLastTime = 0
-
-const startWeightSpring = () => {
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (reduced) {
-    animatedWeight.value = weightValue.value
-    weightVel = 0
-    return
-  }
-  if (weightRaf) return
-  weightLastTime = performance.now()
-
-  const tick = (now) => {
-    const rawDt = Math.min((now - weightLastTime) / 1000, 0.032)
-    weightLastTime = now
-    const target = weightValue.value
-    const stiffness = 360
-    const damping = 2 * 0.96 * Math.sqrt(stiffness)
-
-    let x = animatedWeight.value
-    let v = weightVel
-    const steps = Math.max(1, Math.ceil(rawDt / 0.008))
-    const dt = rawDt / steps
-
-    for (let i = 0; i < steps; i++) {
-      const accel = stiffness * (target - x) - damping * v
-      v += accel * dt
-      x += v * dt
-    }
-
-    if (Math.abs(target - x) < 0.08 && Math.abs(v) < 0.15) {
-      animatedWeight.value = target
-      weightVel = 0
-      weightRaf = 0
-      return
-    }
-
-    animatedWeight.value = Math.max(weightMin, Math.min(weightMax, x))
-    weightVel = v
-    weightRaf = requestAnimationFrame(tick)
-  }
-
-  weightRaf = requestAnimationFrame(tick)
-}
-
-watch(weightValue, () => startWeightSpring())
-
-onBeforeUnmount(() => {
-  if (weightRaf) {
-    cancelAnimationFrame(weightRaf)
-    weightRaf = 0
-  }
+const animatedWeight = useSpring(() => weightValue.value, {
+  stiffness: 360,
+  dampingRatio: 0.96,
+  min: weightMin,
+  max: weightMax,
+  threshold: 0.08,
+  velocityThreshold: 0.15,
 })
 
 const weightDisplayLabel = computed(() => {
@@ -355,79 +308,6 @@ const weightDisplayLabel = computed(() => {
   const exact = weightStops.find((s) => Math.abs(s.w - rounded) <= 2)
   return exact ? `${exact.name} · ${exact.w}` : String(rounded)
 })
-
-const normalizeIconPath = (d) => {
-  const tokens = d.match(/[MLHVQZ]|[-+]?\d*\.?\d+/g) || []
-  const cmds = []
-  const nums = []
-  let cx = 0
-  let cy = 0
-  let i = 0
-  while (i < tokens.length) {
-    const cmd = tokens[i++]
-    if (cmd === 'M' || cmd === 'L') {
-      cx = +tokens[i++]
-      cy = +tokens[i++]
-      cmds.push(cmd)
-      nums.push(cx, cy)
-    } else if (cmd === 'H') {
-      cx = +tokens[i++]
-      cmds.push('L')
-      nums.push(cx, cy)
-    } else if (cmd === 'V') {
-      cy = +tokens[i++]
-      cmds.push('L')
-      nums.push(cx, cy)
-    } else if (cmd === 'Q') {
-      const x1 = +tokens[i++]
-      const y1 = +tokens[i++]
-      cx = +tokens[i++]
-      cy = +tokens[i++]
-      cmds.push('Q')
-      nums.push(x1, y1, cx, cy)
-    } else if (cmd === 'Z') {
-      cmds.push('Z')
-    }
-  }
-  return { cmds, nums }
-}
-
-const buildInterpolatedPath = (cmds, a, b, t) => {
-  const out = []
-  let n = 0
-  for (let i = 0; i < cmds.length; i++) {
-    const cmd = cmds[i]
-    if (cmd === 'Z') {
-      out.push('Z')
-    } else if (cmd === 'Q') {
-      const x1 = (a[n] + (b[n] - a[n]) * t).toFixed(1)
-      const y1 = (a[n + 1] + (b[n + 1] - a[n + 1]) * t).toFixed(1)
-      const x2 = (a[n + 2] + (b[n + 2] - a[n + 2]) * t).toFixed(1)
-      const y2 = (a[n + 3] + (b[n + 3] - a[n + 3]) * t).toFixed(1)
-      out.push(`Q${x1} ${y1} ${x2} ${y2}`)
-      n += 4
-    } else {
-      const x = (a[n] + (b[n] - a[n]) * t).toFixed(1)
-      const y = (a[n + 1] + (b[n + 1] - a[n + 1]) * t).toFixed(1)
-      out.push(`${cmd}${x} ${y}`)
-      n += 2
-    }
-  }
-  return out.join('')
-}
-
-const smoothQuarterPath = (x, y, r, right = 320, bottom = 128) => {
-  const f = (v) => v.toFixed(2)
-  // Exact tangent-continuous top-left G2 smooth corner (cornerSmoothing = 0.6)
-  return [
-    `M ${f(x)} ${f(bottom)}`,
-    `L ${f(x)} ${f(y + 1.1777 * r)}`,
-    `C ${f(x)} ${f(y + 0.9409 * r)} ${f(x)} ${f(y + 0.7599 * r)} ${f(x + 0.109 * r)} ${f(y + 0.546 * r)}`,
-    `C ${f(x + 0.2049 * r)} ${f(y + 0.3578 * r)} ${f(x + 0.3578 * r)} ${f(y + 0.2049 * r)} ${f(x + 0.546 * r)} ${f(y + 0.109 * r)}`,
-    `C ${f(x + 0.7599 * r)} ${f(y)} ${f(x + 0.9409 * r)} ${f(y)} ${f(x + 1.1777 * r)} ${f(y)}`,
-    `L ${f(right)} ${f(y)}`,
-  ].join(' ')
-}
 
 const cornerLayers = [
   { r: 82, d: smoothQuarterPath(18, 10, 82), opacity: 0.92, width: 1.75 },
@@ -475,8 +355,8 @@ const renderedSymbols = computed(() => {
     const m1 = sym.masters[seg + 1]
     return {
       name: sym.name,
-      vw: +(m0.vw + (m1.vw - m0.vw) * t).toFixed(1),
-      vh: +(m0.vh + (m1.vh - m0.vh) * t).toFixed(1),
+      vw: Math.round((m0.vw + (m1.vw - m0.vw) * t) * 10) / 10,
+      vh: Math.round((m0.vh + (m1.vh - m0.vh) * t) * 10) / 10,
       d: buildInterpolatedPath(sym.cmds, m0.nums, m1.nums, t),
     }
   })

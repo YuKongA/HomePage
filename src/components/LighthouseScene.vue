@@ -168,7 +168,7 @@ function resize() {
   draw(now)
 }
 
-watch(() => [props.lit, props.brightness, props.atmosphere, props.hour], invalidate)
+watch([() => props.lit, () => props.brightness, () => props.atmosphere, () => props.hour], invalidate)
 
 function syncVisibility() {
   emit('visibility', visible && !document.hidden)

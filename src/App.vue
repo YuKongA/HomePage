@@ -1,56 +1,15 @@
 <template>
   <div id="page" class="page-root">
-    <!-- Morphing Navigation Bar: open transparent header at top -> compact floating glass dock on scroll -->
-    <header
-      class="top-nav-wrap"
-      :class="{ scrolled: isScrolled }"
-      :style="layout"
-    >
-      <div class="top-nav">
-        <a href="#top" class="nav-brand" @click="activeSection = ''">
-          <img
-            src="/YuKongA.webp"
-            alt=""
-            width="26"
-            height="26"
-            decoding="async"
-            class="nav-avatar"
-          />
-          <span class="nav-brand-name">YuKongA</span>
-        </a>
-
-        <nav v-show="layout['--links'] > 0" ref="navLinksRef" class="nav-links" aria-label="Primary navigation">
-          <span
-            class="nav-active-pill"
-            :class="{ visible: navPillVisible, animated: navPillAnimated }"
-            :style="navPillStyle"
-            aria-hidden="true"
-          ></span>
-          <a
-            v-for="item in navItems"
-            :key="item.id"
-            :ref="(el) => setNavLinkRef(el, item.id)"
-            :href="`#${item.id}`"
-            class="nav-link"
-            :class="{ active: activeSection === item.id }"
-          >
-            {{ item.label }}
-          </a>
-        </nav>
-
-        <div class="nav-right">
-          <span class="nav-sep" aria-hidden="true"></span>
-          <button
-            type="button"
-            class="nav-tool-btn nav-lang-btn"
-            :aria-label="lang === 'zh' ? 'Switch to English' : '切换为中文'"
-            @click="toggleLang"
-          >
-            {{ lang === 'zh' ? 'EN' : '中文' }}
-          </button>
-        </div>
-      </div>
-    </header>
+    <TopNav
+      ref="topNavRef"
+      :scrolled="isScrolled"
+      :layout="layout"
+      :nav-items="navItems"
+      :active-section="activeSection"
+      :lang="lang"
+      @toggle-lang="toggleLang"
+      @reset-active="activeSection = ''"
+    />
 
     <!-- North Shore Lighthouse + floating glass HUD -->
     <section
@@ -147,14 +106,15 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { MiuixIcon, setThemeMode } from 'miuix-vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { MiuixIcon } from 'miuix-vue'
 import { ChevronForward } from 'miuix-vue/icons'
 import { content } from './data/content'
 import { useHeroLayout } from './heroLayout.js'
 import { viewportStyle } from './heroViewport.js'
-import { isLightHour, sampleDayTheme, sampleSkyStyle } from './data/dayTheme'
 import { fetchLiveStats, mergeLiveStats } from './data/githubStats'
+import { DEFAULT_BRIGHTNESS, useDayCycle } from './composables/useDayCycle.js'
+import TopNav from './components/TopNav.vue'
 import LighthouseScene from './components/LighthouseScene.vue'
 import MiuixHudPanel from './components/MiuixHudPanel.vue'
 import MiuixShowcase from './components/MiuixShowcase.vue'
@@ -173,77 +133,66 @@ const navItems = computed(() =>
   navSectionIds.map((id) => ({ id, label: copy.value.nav[id] }))
 )
 
-const getBrowserHour = () => {
-  const now = new Date()
-  return now.getHours() + now.getMinutes() / 60
-}
-
-// Default to browser's real local time, with optional continuous 24h cycle
-const DEFAULT_BRIGHTNESS = 82
-const initialHour = getBrowserHour()
-const sceneHour = ref(initialHour)
-const skyStyle = computed(() => sampleSkyStyle(sceneHour.value))
-const isCycling = ref(false)
-const isLiveTime = ref(true)
-let cycleRaf = 0
-let cycleStart = 0
-let sceneVisible = false
-let clockTimer = 0
-
-const atmosphere = computed(() => {
-  const h = ((sceneHour.value % 24) + 24) % 24
-  if (isLightHour(h)) return 'day'
-  if (h < 5 || h >= 19.5) return 'night'
-  return h < 7 ? 'dawn' : 'dusk'
-})
-
-// Lighthouse defaults to illuminated at dusk/night and off during bright daytime
-const lighthouseLit = ref(!isLightHour(initialHour))
-const lighthouseBrightness = ref(DEFAULT_BRIGHTNESS)
-const accentColor = ref(sampleDayTheme(initialHour).accent)
-let hasManualAccent = false
-
-// Smooth pointer coordinates (-1..1) driving 3D camera parallax & shared hero plane tilt
 const heroStage = ref(null)
 const heroOverlay = ref(null)
+const topNavRef = ref(null)
 const drawerMoving = ref(false)
-let clientX = 0, clientY = 0, hasPointer = false
-const pointerX = ref(0)
-const pointerY = ref(0)
 const isScrolled = ref(false)
 const activeSection = ref('')
 
-// Sliding scrollspy pill inside the nav bar
-const navLinksRef = ref(null)
-const navLinkEls = {}
-const navPillLeft = ref(0)
-const navPillWidth = ref(0)
-const navPillVisible = ref(false)
-const navPillAnimated = ref(false)
-let layoutObserver = null
+let sceneVisible = false
+let clientX = 0
+let clientY = 0
+let hasPointer = false
+let pointerRaf = 0
+let scrollRaf = 0
+let sectionEls = []
+let overlayObserver = null
 
-const setNavLinkRef = (el, id) => {
-  if (el) navLinkEls[id] = el
-}
+const pointerX = ref(0)
+const pointerY = ref(0)
 
-const navPillStyle = computed(() => ({
-  transform: `translate3d(${navPillLeft.value}px, 0, 0)`,
-  width: `${navPillWidth.value}px`,
-}))
-
-const updateNavPill = (animate = true) => {
-  const id = activeSection.value
-  const el = id ? navLinkEls[id] : null
-  if (!el || el.offsetWidth <= 0) {
-    navPillVisible.value = false
-    navPillAnimated.value = false
-    return
+// Fixed navigation and the scrollbar cover the scene without belonging to it.
+const updateHeroPointer = () => {
+  pointerRaf = 0
+  if (hasPointer && sceneVisible && heroStage.value) {
+    const rect = heroStage.value.getBoundingClientRect()
+    if (clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom) {
+      pointerX.value = ((clientX - rect.left) / rect.width) * 2 - 1
+      pointerY.value = Math.min(1, (clientY - rect.top) / window.innerHeight) * 2 - 1
+      return
+    }
   }
-  navPillAnimated.value = animate && navPillVisible.value
-  navPillLeft.value = el.offsetLeft
-  navPillWidth.value = el.offsetWidth
-  navPillVisible.value = true
+  pointerX.value = 0
+  pointerY.value = 0
 }
+
+const schedulePointerUpdate = () => {
+  if (!pointerRaf) pointerRaf = requestAnimationFrame(updateHeroPointer)
+}
+
+const {
+  sceneHour,
+  skyStyle,
+  atmosphere,
+  isCycling,
+  isLiveTime,
+  lighthouseLit,
+  lighthouseBrightness,
+  accentColor,
+  iosWebKit,
+  setSceneVisible,
+  toggleCycle,
+  onScrubHour,
+  resetToCurrentTime,
+  resetBrightness,
+  setAccentColor,
+} = useDayCycle((visible) => {
+  sceneVisible = visible
+  updateHeroPointer()
+})
+
+const onSceneVisibility = (visible) => setSceneVisible(visible)
 
 const { progress, layout, stacked, moving } = useHeroLayout()
 const tiltStrength = ref(1)
@@ -265,139 +214,25 @@ const toggleLang = () => {
   document.documentElement.lang = lang.value === 'zh' ? 'zh-CN' : 'en'
 }
 
-let lastTheme
-
-const applyAccentCss = (hex) => {
-  if (accentColor.value === hex && document.documentElement.style.getPropertyValue('--accent') === hex) return
-  accentColor.value = hex
-  const root = document.documentElement.style
-  root.setProperty('--accent', hex)
-  root.setProperty('--m-color-primary', hex)
-  root.setProperty('--m-color-primary-variant', hex)
-  root.setProperty('--m-color-primary-container', hex)
-}
-
-const applyDynamicThemeForHour = (hour) => {
-  const theme = sampleDayTheme(hour)
-  const rootEl = document.documentElement
-  const rootStyle = rootEl.style
-
-  if (lastTheme?.isLight !== theme.isLight) {
-    const crossedBoundary = !!lastTheme
-    setThemeMode(theme.isLight ? 'light' : 'dark')
-    rootEl.classList.toggle('m-theme-dark', !theme.isLight)
-    if (crossedBoundary) {
-      lighthouseLit.value = !theme.isLight
-      if (!theme.isLight && lighthouseBrightness.value === 0) {
-        lighthouseBrightness.value = DEFAULT_BRIGHTNESS
-      }
-    }
-  }
-
-  if (lastTheme?.bgPage !== theme.bgPage) rootStyle.setProperty('--bg-page', theme.bgPage)
-  if (lastTheme?.surfaceCard !== theme.surfaceCard) rootStyle.setProperty('--surface-card', theme.surfaceCard)
-  if (lastTheme?.surfaceNav !== theme.surfaceNav) rootStyle.setProperty('--surface-nav', theme.surfaceNav)
-  if (!hasManualAccent && (!lastTheme || theme.accent !== accentColor.value)) applyAccentCss(theme.accent)
-  lastTheme = theme
-}
-
-const stopCycle = () => {
-  isCycling.value = false
-  if (cycleRaf) {
-    cancelAnimationFrame(cycleRaf)
-    cycleRaf = 0
-  }
-}
-
-// Anchor the 40 s tour to elapsed time, including time spent off screen.
-const cycleDuration = 40000
-const tickCycle = (now) => {
-  sceneHour.value = Math.max(0, now - cycleStart) % cycleDuration * 24 / cycleDuration
-  cycleRaf = requestAnimationFrame(tickCycle)
-}
-
-const onSceneVisibility = (visible) => {
-  sceneVisible = visible
-  updateHeroPointer()
-  if (!visible) {
-    cancelAnimationFrame(cycleRaf)
-    cycleRaf = 0
-  } else if (isCycling.value && !cycleRaf) {
-    tickCycle(performance.now())
-  }
-}
-
-const startCycle = () => {
-  isLiveTime.value = false
-  isCycling.value = true
-  cycleStart = performance.now() - sceneHour.value * cycleDuration / 24
-  if (sceneVisible) cycleRaf = requestAnimationFrame(tickCycle)
-}
-
-const toggleCycle = () => {
-  if (isCycling.value) stopCycle()
-  else startCycle()
-}
-
-const onScrubHour = (nextHour) => {
-  isLiveTime.value = false
-  if (isCycling.value) stopCycle()
-  sceneHour.value = nextHour
-}
-
-const resetToCurrentTime = () => {
-  stopCycle()
-  isLiveTime.value = true
-  hasManualAccent = false
-  sceneHour.value = getBrowserHour()
-  lighthouseLit.value = !isLightHour(sceneHour.value)
-  if (lighthouseLit.value && lighthouseBrightness.value === 0) {
-    lighthouseBrightness.value = DEFAULT_BRIGHTNESS
-  }
-  applyDynamicThemeForHour(sceneHour.value)
-}
-
-const resetBrightness = () => {
-  lighthouseBrightness.value = DEFAULT_BRIGHTNESS
-  if (!lighthouseLit.value) lighthouseLit.value = true
-}
-
-// The sky interpolates continuously; page colours need only minute precision.
-watch(() => Math.floor(sceneHour.value * 60), minute => applyDynamicThemeForHour(minute / 60))
-
-const setAccentColor = (hex) => {
-  hasManualAccent = true
-  applyAccentCss(hex)
-}
-
-// Fixed navigation and the scrollbar cover the scene without belonging to it.
-const updateHeroPointer = () => {
-  if (hasPointer && sceneVisible) {
-    const rect = heroStage.value.getBoundingClientRect()
-    if (clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom) {
-      pointerX.value = ((clientX - rect.left) / rect.width) * 2 - 1
-      pointerY.value = Math.min(1, (clientY - rect.top) / window.innerHeight) * 2 - 1
-      return
-    }
-  }
-  pointerX.value = 0
-  pointerY.value = 0
-}
-
 const onPointerMove = (e) => {
   if (e.pointerType === 'touch') return
   clientX = e.clientX
   clientY = e.clientY
   hasPointer = true
-  if (sceneVisible) updateHeroPointer()
+  if (sceneVisible) schedulePointerUpdate()
 }
 
 const onPointerLeave = () => {
   hasPointer = false
+  if (pointerRaf) {
+    cancelAnimationFrame(pointerRaf)
+    pointerRaf = 0
+  }
   updateHeroPointer()
 }
 
-const onScroll = () => {
+const updateScrollState = () => {
+  scrollRaf = 0
   const y = window.scrollY
   if (hasPointer && sceneVisible) updateHeroPointer()
   isScrolled.value = y > 64
@@ -411,8 +246,7 @@ const onScroll = () => {
 
   const threshold = window.innerHeight * 0.36
   let current = ''
-  for (const id of navSectionIds) {
-    const el = document.getElementById(id)
+  for (const { id, el } of sectionEls) {
     if (el && el.getBoundingClientRect().top <= threshold) {
       current = id
     }
@@ -420,27 +254,14 @@ const onScroll = () => {
   activeSection.value = current
 }
 
-watch(activeSection, () => {
-  nextTick(() => updateNavPill(true))
-})
-
-watch(lang, () => {
-  nextTick(() => updateNavPill(false))
-})
-
-// At zero scroll Safari may extend only the document background. This is
-// the page backing, not a layer over the scene or the scrolling content.
-const iosWebKit = CSS.supports('-webkit-touch-callout', 'none')
-if (iosWebKit) {
-  const root = document.documentElement.style
-  watch(() => skyStyle.value['--bay-sky'], color => root.setProperty('--bay-sky', color), { immediate: true })
-  watch(() => skyStyle.value['--nav-shade'], shade => root.setProperty('--nav-shade', shade), { immediate: true })
+const onScroll = () => {
+  if (!scrollRaf) scrollRaf = requestAnimationFrame(updateScrollState)
 }
 
 const onResize = () => {
   tiltStrength.value = Math.min(1, window.innerWidth / 1440)
-  if (hasPointer && sceneVisible) updateHeroPointer()
-  updateNavPill(false)
+  if (hasPointer && sceneVisible) schedulePointerUpdate()
+  topNavRef.value?.updateNavPill(false)
   if (iosWebKit) {
     // Unlike innerHeight this does not change as the address bar retracts.
     document.documentElement.style.setProperty('--screen-height', `${screen.height}px`)
@@ -448,45 +269,40 @@ const onResize = () => {
 }
 
 onMounted(() => {
-  applyDynamicThemeForHour(sceneHour.value)
+  sectionEls = navSectionIds.map((id) => ({ id, el: document.getElementById(id) }))
   onResize()
   document.documentElement.addEventListener('pointermove', onPointerMove, { passive: true })
   document.documentElement.addEventListener('pointerleave', onPointerLeave)
   window.addEventListener('blur', onPointerLeave)
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
+
   let cardsHeight = 0
-  layoutObserver = new ResizeObserver(entries => {
+  overlayObserver = new ResizeObserver((entries) => {
     for (const { target, contentRect } of entries) {
-      if (target === navLinksRef.value) updateNavPill(false)
-      else if (cardsHeight !== contentRect.height) {
+      if (cardsHeight !== contentRect.height) {
         cardsHeight = contentRect.height
         target.style.setProperty('--cards-height', `${cardsHeight}px`)
       }
     }
   })
-  layoutObserver.observe(navLinksRef.value)
-  layoutObserver.observe(heroOverlay.value)
-  clockTimer = window.setInterval(() => {
-    if (isLiveTime.value && !isCycling.value) {
-      sceneHour.value = getBrowserHour()
-    }
-  }, 30000)
-  onScroll()
+  overlayObserver.observe(heroOverlay.value)
+
+  updateScrollState()
   fetchLiveStats().then((data) => {
     if (data) liveStats.value = data
   })
 })
 
 onBeforeUnmount(() => {
-  stopCycle()
-  if (clockTimer) clearInterval(clockTimer)
+  if (pointerRaf) cancelAnimationFrame(pointerRaf)
+  if (scrollRaf) cancelAnimationFrame(scrollRaf)
   document.documentElement.removeEventListener('pointermove', onPointerMove)
   document.documentElement.removeEventListener('pointerleave', onPointerLeave)
   window.removeEventListener('blur', onPointerLeave)
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onResize)
-  layoutObserver.disconnect()
+  overlayObserver?.disconnect()
 })
 </script>
 
@@ -498,228 +314,9 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
-.top-nav-wrap,
 .hero-stage {
   --wide-gutter: clamp(var(--page-gutter), 13vw - 68px, 128px);
   --hero-gutter: calc(var(--wide-gutter) + (var(--page-gutter) - var(--wide-gutter)) * var(--stack));
-}
-
-/* ---- Morphing Navigation Bar ---- */
-.top-nav-wrap {
-  position: fixed;
-  /* Keep the entire fixed box away from Safari's top-edge tint probe.
-     Padding on a full-width box at top: 0 still covers that probe. */
-  top: calc(var(--safe-top) + 12px);
-  left: 0;
-  right: 0;
-  z-index: 50;
-  --nav-gap: 16px;
-  --nav-gutter: var(--hero-gutter);
-  padding: calc(var(--nav-gap) - 12px) max(var(--nav-gutter), var(--safe-right))
-    var(--nav-gap) max(var(--nav-gutter), var(--safe-left));
-  pointer-events: none;
-  transition: padding-block 0.42s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.top-nav-wrap.scrolled {
-  --nav-gap: 12px;
-  --nav-gutter: 16px;
-}
-
-.top-nav {
-  position: relative;
-  pointer-events: auto;
-  width: 100%;
-  max-width: 1048px;
-  margin: 0 auto;
-  padding: 6px 0;
-  border-radius: var(--radius-pill);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  color: #f4f7ff;
-  text-shadow: 0 1px 12px rgba(8, 12, 28, 0.42);
-  transition:
-    max-width 0.46s cubic-bezier(0.32, 0.72, 0, 1),
-    padding 0.46s cubic-bezier(0.32, 0.72, 0, 1),
-    color 0.32s ease;
-}
-
-.top-nav::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  background: var(--surface-nav);
-  backdrop-filter: blur(28px) saturate(155%);
-  border: 1px solid var(--border-nav);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.32s ease;
-}
-
-.top-nav > * {
-  position: relative;
-  z-index: 1;
-}
-
-.top-nav-wrap.scrolled .top-nav {
-  max-width: 536px;
-  padding: 6px 8px;
-  color: var(--text-primary);
-  text-shadow: none;
-}
-
-.top-nav-wrap.scrolled .top-nav::before {
-  opacity: 1;
-}
-
-.nav-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding-right: 4px;
-  border-radius: var(--radius-pill);
-  font-weight: 650;
-  font-size: var(--fs-body);
-  letter-spacing: -0.01em;
-  flex-shrink: 0;
-}
-
-.nav-avatar {
-  width: 26px;
-  height: 26px;
-  aspect-ratio: 1;
-  flex-shrink: 0;
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--surface-subtle);
-}
-
-.nav-links {
-  position: relative;
-  opacity: var(--links);
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.nav-links:has(:focus-visible) {
-  opacity: 1;
-}
-
-.nav-active-pill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle-hover);
-  opacity: 0;
-  pointer-events: none;
-  will-change: transform, width, opacity;
-  transition: opacity 0.2s ease;
-}
-
-.nav-active-pill.visible {
-  opacity: 1;
-}
-
-.nav-active-pill.animated {
-  transition:
-    transform 0.36s cubic-bezier(0.32, 0.72, 0, 1),
-    width 0.36s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.2s ease;
-}
-
-.nav-link {
-  position: relative;
-  z-index: 1;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-meta);
-  font-weight: 500;
-  opacity: 0.94;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  transition: opacity 0.18s ease, background-color 0.18s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .nav-link:hover {
-    opacity: 1;
-  }
-
-  .top-nav-wrap:not(.scrolled) .nav-link:hover {
-    background: rgba(255, 255, 255, 0.14);
-  }
-}
-
-.nav-link.active {
-  opacity: 1;
-}
-
-.nav-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.nav-sep {
-  width: 1px;
-  height: 14px;
-  background: currentColor;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.top-nav-wrap.scrolled .nav-sep {
-  opacity: calc(0.16 * var(--links));
-}
-
-.nav-tool-btn {
-  height: 30px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: inherit;
-  font-size: var(--fs-meta);
-  font-weight: 550;
-  opacity: 0.96;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.18s ease, opacity 0.18s ease, transform 0.14s ease;
-}
-
-.nav-lang-btn {
-  width: 44px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .nav-tool-btn:hover {
-    opacity: 1;
-    background: rgba(255, 255, 255, 0.16);
-  }
-
-  .top-nav-wrap.scrolled .nav-tool-btn:hover {
-    background: var(--surface-subtle);
-  }
-}
-
-.nav-tool-btn:active {
-  transform: scale(0.95);
-}
-
-/* ---- HERO STAGE ---- */
-.hero-stage {
   --bay-clearance: clamp(280px, 76vw, clamp(480px, 64svh, 800px));
   --stack-room: max(var(--split-width) - 100vw, var(--split-ratio) * 100svh - 100vw);
   --hero-bleed: clamp(84px, 96px - var(--stack-room) * 0.1, 96px);
@@ -933,14 +530,6 @@ onBeforeUnmount(() => {
 .main-body > :first-child {
   padding-top: clamp(52px, 6vw, 72px);
   scroll-margin-top: 16px;
-}
-
-/* A single resize can land on a phone width before the links fade out. */
-@media (max-width: 575px) {
-  .nav-links {
-    min-width: 0;
-    overflow: hidden;
-  }
 }
 
 @media (max-height: 655px) {

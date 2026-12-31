@@ -100,28 +100,17 @@
             <span class="hud-value">{{ Math.round(brightness) }}%</span>
           </div>
 
-          <div
-            ref="brightTrackRef"
-            role="slider"
-            tabindex="0"
-            class="hud-slider"
-            :class="{ 'hud-slider--active': brightPointerDown || brightThumbHover }"
-            :style="{ '--p': normalizedBrightness }"
+          <HudSlider
+            :model-value="brightness"
+            :display-value="displayBrightness"
+            :min="0"
+            :max="100"
+            :key-step="2"
             :aria-label="copy.brightness"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-valuenow="Math.round(brightness)"
-            @pointerdown="onBrightDown"
-            @pointermove="onBrightMove"
-            @pointerup="onBrightUp"
-            @pointercancel="onBrightUp"
-            @lostpointercapture="onBrightUp"
-            @pointerleave="brightThumbHover = false"
-            @keydown="onBrightKeyDown"
-          >
-            <div class="hud-slider-fill" aria-hidden="true"></div>
-            <div class="hud-slider-thumb" aria-hidden="true"></div>
-          </div>
+            :aria-valuetext="`${Math.round(brightness)}%`"
+            @update:model-value="emitBrightness"
+            @dragging="brightDragging = $event"
+          />
         </div>
 
         <div class="hud-divider" aria-hidden="true"></div>
@@ -157,29 +146,17 @@
             <span class="hud-value">{{ periodLabel }} · {{ formattedClock }}</span>
           </div>
 
-          <div
-            ref="timeTrackRef"
-            role="slider"
-            tabindex="0"
-            class="hud-slider"
-            :class="{ 'hud-slider--active': timePointerDown || timeThumbHover }"
-            :style="{ '--p': normalizedHour }"
+          <HudSlider
+            :model-value="Math.min(hour, lastHour)"
+            :display-value="displayHour"
+            :min="0"
+            :max="lastHour"
+            :key-step="0.5"
             :aria-label="copy.time"
-            aria-valuemin="0"
-            :aria-valuemax="lastHour"
-            :aria-valuenow="Math.min(hour, lastHour)"
             :aria-valuetext="`${periodLabel} ${formattedClock}`"
-            @pointerdown="onTimeDown"
-            @pointermove="onTimeMove"
-            @pointerup="onTimeUp"
-            @pointercancel="onTimeUp"
-            @lostpointercapture="onTimeUp"
-            @pointerleave="timeThumbHover = false"
-            @keydown="onTimeKeyDown"
-          >
-            <div class="hud-slider-fill" aria-hidden="true"></div>
-            <div class="hud-slider-thumb" aria-hidden="true"></div>
-          </div>
+            @update:model-value="onTimeInput"
+            @dragging="timeDragging = $event"
+          />
         </div>
       </div>
     </div>
@@ -187,9 +164,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { MiuixIcon } from 'miuix-vue'
 import { ChevronForward, Pause, Play, Reset } from 'miuix-vue/icons'
+import { useSpring } from '../composables/useSpring.js'
+import HudSlider from './HudSlider.vue'
 import SpringSwitch from './SpringSwitch.vue'
 
 const props = defineProps({
@@ -215,136 +194,39 @@ const emit = defineEmits([
 ])
 
 const expanded = ref(false)
+const lastHour = 23 + 59 / 60
 
 function onDrawerMotion(event) {
   if (event.propertyName === 'grid-template-rows') emit('drawer-motion', event.type === 'transitionrun')
 }
 
-// ---- Reusable 3D-safe damped spring for brightness slider ----
-const displayBrightness = ref(props.brightness)
-let brightVel = 0
-let brightRaf = 0
-let brightLastTime = 0
+// ---- Reusable 3D-safe damped springs ----
 let brightDragging = false
+const displayBrightness = useSpring(() => props.brightness, {
+  stiffness: () => (brightDragging ? 1755 : 322),
+  dampingRatio: () => (brightDragging ? 0.9 : 0.96),
+  min: 0,
+  max: 100,
+  threshold: 0.03,
+  velocityThreshold: 0.05,
+})
 
-const startBrightSpring = () => {
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (reduced) {
-    displayBrightness.value = props.brightness
-    brightVel = 0
-    return
-  }
-  if (brightRaf) return
-  brightLastTime = performance.now()
-
-  const tick = (now) => {
-    const rawDt = Math.min((now - brightLastTime) / 1000, 0.032)
-    brightLastTime = now
-    const target = props.brightness
-    const stiffness = brightDragging ? 1755 : 322
-    const dampingRatio = brightDragging ? 0.9 : 0.96
-    const damping = 2 * dampingRatio * Math.sqrt(stiffness)
-
-    let x = displayBrightness.value
-    let v = brightVel
-    const steps = Math.max(1, Math.ceil(rawDt / 0.008))
-    const dt = rawDt / steps
-    for (let i = 0; i < steps; i++) {
-      const accel = stiffness * (target - x) - damping * v
-      v += accel * dt
-      x += v * dt
-    }
-
-    if (Math.abs(target - x) < 0.03 && Math.abs(v) < 0.05) {
-      displayBrightness.value = target
-      brightVel = 0
-      brightRaf = 0
-      return
-    }
-    displayBrightness.value = Math.max(0, Math.min(100, x))
-    brightVel = v
-    brightRaf = requestAnimationFrame(tick)
-  }
-
-  brightRaf = requestAnimationFrame(tick)
-}
-
-watch(() => props.brightness, () => startBrightSpring())
-
-// ---- Damped spring for manual 24h slider taps (direct follow during 24h cycle) ----
-const displayHour = ref(props.hour)
-let hourVel = 0
-let hourRaf = 0
-let hourLastTime = 0
 let timeDragging = false
-
-const startHourSpring = () => {
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const displayHour = useSpring(() => props.hour, {
+  stiffness: () => (timeDragging ? 1755 : 322),
+  dampingRatio: () => (timeDragging ? 0.9 : 0.96),
+  min: 0,
+  max: 24,
+  threshold: 0.008,
+  velocityThreshold: 0.02,
   // The local clock wraps at midnight. Don't animate backwards through the day.
-  if (reduced || props.cycling || (props.isLive && Math.abs(props.hour - displayHour.value) > 12)) {
-    if (hourRaf) {
-      cancelAnimationFrame(hourRaf)
-      hourRaf = 0
-    }
-    displayHour.value = props.hour
-    hourVel = 0
-    return
-  }
-  if (hourRaf) return
-  hourLastTime = performance.now()
-
-  const tick = (now) => {
-    if (props.cycling) {
-      displayHour.value = props.hour
-      hourVel = 0
-      hourRaf = 0
-      return
-    }
-    const rawDt = Math.min((now - hourLastTime) / 1000, 0.032)
-    hourLastTime = now
-    const target = props.hour
-    const stiffness = timeDragging ? 1755 : 322
-    const dampingRatio = timeDragging ? 0.9 : 0.96
-    const damping = 2 * dampingRatio * Math.sqrt(stiffness)
-
-    let x = displayHour.value
-    let v = hourVel
-    const steps = Math.max(1, Math.ceil(rawDt / 0.008))
-    const dt = rawDt / steps
-    for (let i = 0; i < steps; i++) {
-      const accel = stiffness * (target - x) - damping * v
-      v += accel * dt
-      x += v * dt
-    }
-
-    if (Math.abs(target - x) < 0.008 && Math.abs(v) < 0.02) {
-      displayHour.value = target
-      hourVel = 0
-      hourRaf = 0
-      return
-    }
-    displayHour.value = Math.max(0, Math.min(24, x))
-    hourVel = v
-    hourRaf = requestAnimationFrame(tick)
-  }
-
-  hourRaf = requestAnimationFrame(tick)
-}
-
-watch(() => props.hour, () => startHourSpring())
-
-onBeforeUnmount(() => {
-  if (brightRaf) cancelAnimationFrame(brightRaf)
-  if (hourRaf) cancelAnimationFrame(hourRaf)
+  shouldSnap: (target, current) => props.cycling || (props.isLive && Math.abs(target - current) > 12),
 })
 
 const isLit = computed(() => props.lit && props.brightness > 0)
 const effectiveLevel = computed(() => (props.lit ? props.brightness / 100 : 0))
 const normalizedBrightness = computed(() =>
   Math.max(0, Math.min(100, displayBrightness.value)) / 100
-)
-const normalizedHour = computed(() =>
-  Math.max(0, Math.min(24, displayHour.value)) / 24
 )
 
 const formattedClock = computed(() => {
@@ -399,195 +281,15 @@ const handleToggle = (val) => {
   }
 }
 
-// Match official MiuixSlider thumb hit-test: only scale thumb when mouse hovers the thumb itself (or while pressed)
-const isPointerOnThumb = (el, e, norm) => {
-  if (!el || e.pointerType !== 'mouse') return false
-  const rect = el.getBoundingClientRect()
-  const thumbCenterX = 14 + Math.max(0, rect.width - 28) * norm
-  return Math.abs(e.clientX - rect.left - thumbCenterX) <= 14
-}
-
-// ---- Brightness pointer & keyboard handlers (pan-y touch safe) ----
-const brightTrackRef = ref(null)
-const brightPointerDown = ref(false)
-const brightThumbHover = ref(false)
-let bPid = null
-let bType = 'mouse'
-let bDownX = 0
-let bDownY = 0
-let bCommitted = false
-
 const emitBrightness = (val) => {
   const clamped = Math.round(Math.max(0, Math.min(100, val)))
   if (clamped !== props.brightness) emit('update:brightness', clamped)
   if ((clamped > 0) !== props.lit) emit('update:lit', clamped > 0)
 }
 
-const updateBrightFromPointer = (e) => {
-  const el = brightTrackRef.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  const usable = Math.max(1, rect.width - 28)
-  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 14) / usable))
-  emitBrightness(ratio * 100)
-}
-
-const onBrightDown = (e) => {
-  brightPointerDown.value = true
-  brightDragging = false
-  bDownX = e.clientX
-  bDownY = e.clientY
-  bPid = e.pointerId
-  bType = e.pointerType
-  bCommitted = e.pointerType !== 'touch'
-  if (bCommitted) {
-    e.currentTarget.setPointerCapture(e.pointerId)
-    updateBrightFromPointer(e)
-  }
-}
-
-const onBrightMove = (e) => {
-  if (!brightPointerDown.value || e.pointerId !== bPid) {
-    brightThumbHover.value = isPointerOnThumb(brightTrackRef.value, e, normalizedBrightness.value)
-    return
-  }
-  const dx = Math.abs(e.clientX - bDownX)
-  const dy = Math.abs(e.clientY - bDownY)
-  if (!bCommitted) {
-    if (dx > 6 && dx > dy) {
-      bCommitted = true
-      brightDragging = true
-      e.currentTarget.setPointerCapture(e.pointerId)
-      updateBrightFromPointer(e)
-    }
-    return
-  }
-  if (!brightDragging && dx > 3) brightDragging = true
-  updateBrightFromPointer(e)
-}
-
-const onBrightUp = (e) => {
-  if (e.pointerId !== bPid) return
-  if (e.type === 'pointerup' && bType === 'touch' && !bCommitted) {
-    if (Math.abs(e.clientX - bDownX) <= 6 && Math.abs(e.clientY - bDownY) <= 6) {
-      updateBrightFromPointer(e)
-    }
-  }
-  brightPointerDown.value = false
-  brightDragging = false
-  bCommitted = false
-  bPid = null
-  if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-    e.currentTarget.releasePointerCapture(e.pointerId)
-  }
-  brightThumbHover.value = e.type === 'pointerup' && isPointerOnThumb(brightTrackRef.value, e, normalizedBrightness.value)
-}
-
-const onBrightKeyDown = (e) => {
-  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    emitBrightness(props.brightness + 2)
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-    e.preventDefault()
-    emitBrightness(props.brightness - 2)
-  } else if (e.key === 'Home') {
-    e.preventDefault()
-    emitBrightness(0)
-  } else if (e.key === 'End') {
-    e.preventDefault()
-    emitBrightness(100)
-  }
-}
-
-// ---- 24h Time pointer & keyboard handlers (pan-y touch safe) ----
-const timeTrackRef = ref(null)
-const timePointerDown = ref(false)
-const timeThumbHover = ref(false)
-let tPid = null
-let tType = 'mouse'
-let tDownX = 0
-let tDownY = 0
-let tCommitted = false
-
-const lastHour = 23 + 59 / 60
-const emitHour = (val) => {
-  emit('update:hour', Math.max(0, Math.min(lastHour, val)))
-}
-
-const updateTimeFromPointer = (e) => {
-  const el = timeTrackRef.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  const usable = Math.max(1, rect.width - 28)
-  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 14) / usable))
-  emitHour(Math.round(ratio * 1440) / 60)
-}
-
-const onTimeDown = (e) => {
-  timePointerDown.value = true
-  timeDragging = false
-  tDownX = e.clientX
-  tDownY = e.clientY
-  tPid = e.pointerId
-  tType = e.pointerType
-  tCommitted = e.pointerType !== 'touch'
-  if (tCommitted) {
-    e.currentTarget.setPointerCapture(e.pointerId)
-    updateTimeFromPointer(e)
-  }
-}
-
-const onTimeMove = (e) => {
-  if (!timePointerDown.value || e.pointerId !== tPid) {
-    timeThumbHover.value = isPointerOnThumb(timeTrackRef.value, e, normalizedHour.value)
-    return
-  }
-  const dx = Math.abs(e.clientX - tDownX)
-  const dy = Math.abs(e.clientY - tDownY)
-  if (!tCommitted) {
-    if (dx > 6 && dx > dy) {
-      tCommitted = true
-      timeDragging = true
-      e.currentTarget.setPointerCapture(e.pointerId)
-      updateTimeFromPointer(e)
-    }
-    return
-  }
-  if (!timeDragging && dx > 3) timeDragging = true
-  updateTimeFromPointer(e)
-}
-
-const onTimeUp = (e) => {
-  if (e.pointerId !== tPid) return
-  if (e.type === 'pointerup' && tType === 'touch' && !tCommitted) {
-    if (Math.abs(e.clientX - tDownX) <= 6 && Math.abs(e.clientY - tDownY) <= 6) {
-      updateTimeFromPointer(e)
-    }
-  }
-  timePointerDown.value = false
-  timeDragging = false
-  tCommitted = false
-  tPid = null
-  if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-    e.currentTarget.releasePointerCapture(e.pointerId)
-  }
-  timeThumbHover.value = e.type === 'pointerup' && isPointerOnThumb(timeTrackRef.value, e, normalizedHour.value)
-}
-
-const onTimeKeyDown = (e) => {
-  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    emitHour(props.hour + 0.5)
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-    e.preventDefault()
-    emitHour(props.hour - 0.5)
-  } else if (e.key === 'Home') {
-    e.preventDefault()
-    emitHour(0)
-  } else if (e.key === 'End') {
-    e.preventDefault()
-    emitHour(lastHour)
-  }
+const onTimeInput = (val) => {
+  const snapped = Math.round(val * 60) / 60
+  emit('update:hour', Math.max(0, Math.min(lastHour, snapped)))
 }
 </script>
 
@@ -814,42 +516,6 @@ const onTimeKeyDown = (e) => {
   font-weight: 550;
   opacity: 0.85;
   white-space: nowrap;
-}
-
-.hud-slider {
-  position: relative;
-  width: 100%;
-  border-radius: 9999px;
-  background: var(--m-color-slider-background);
-  overflow: hidden;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.hud-slider-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: calc(var(--track-height) + (100% - var(--track-height)) * var(--p));
-  border-radius: 9999px;
-  background: var(--m-color-primary, var(--accent));
-  pointer-events: none;
-}
-
-.hud-slider-thumb {
-  position: absolute;
-  top: 0;
-  left: calc((100% - var(--track-height)) * var(--p));
-  width: var(--track-height);
-  height: 100%;
-  pointer-events: none;
-  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.hud-slider--active .hud-slider-thumb {
-  transform: scale(1.127);
 }
 
 @media (max-width: 380px) {

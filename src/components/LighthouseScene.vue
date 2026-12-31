@@ -23,6 +23,7 @@ const props = defineProps({
   pointerX: { type: Number, default: 0 },
   pointerY: { type: Number, default: 0 },
   layoutMoving: Boolean,
+  heading: HTMLElement,
 })
 
 const container = ref(null)
@@ -46,6 +47,7 @@ const framing = { viewportWidth: 0, viewportHeight: 0, safeTop: 0, bleed: 0, cle
 let viewportDirty = false
 let crop = null
 let sizePending = false
+let headingDirty = true
 
 function draw(now) {
   frame = 0
@@ -53,9 +55,15 @@ function draw(now) {
   // Consume the new size here so we never draw the previous size first.
   if (viewportDirty || window.devicePixelRatio !== dpr) measure()
   if (motion.matches || scene.budget.due(now, sizePending, props.layoutMoving)) {
+    if (sizePending) scene.resize(width, height, crop, pixelWidth, pixelHeight)
+    if (headingDirty || props.layoutMoving) {
+      const rect = props.heading.getBoundingClientRect()
+      const bounds = surface.value.getBoundingClientRect()
+      scene.fitHeading(rect.x - bounds.x, rect.y - bounds.y, rect.width, rect.height)
+      headingDirty = false
+    }
     if (sizePending) {
       canvas.value.style.height = `${height}px`
-      scene.resize(width, height, crop, pixelWidth, pixelHeight)
       sizePending = false
     }
     const dt = previous ? Math.max(0, Math.min((now - previous) / 1000, 0.1)) : 0
@@ -124,12 +132,15 @@ function measure(deviceBox) {
     crop = frameBay(w, framing)
   }
   sizePending = true
+  headingDirty = true
   return true
 }
 
 function resize(entries) {
   const box = entries.find(entry => entry.target === surface.value)?.devicePixelContentBoxSize?.[0]
-  if (!measure(box) || !scene || !visible || document.hidden || contextLost) return
+  const resized = measure(box)
+  if (entries.some(entry => entry.target === props.heading || entry.target === props.heading.parentElement)) headingDirty = true
+  if ((!resized && !headingDirty) || !scene || !visible || document.hidden || contextLost) return
   // A transition can finish after this frame's draw. The canvas keeps its
   // last rendered height until the next draw; clip it rather than stretch it.
   const now = document.timeline.currentTime ?? performance.now()
@@ -139,6 +150,10 @@ function resize(entries) {
 }
 
 watch([() => props.lit, () => props.brightness, () => props.atmosphere, () => props.hour], invalidate)
+watch(() => props.layoutMoving, () => {
+  headingDirty = true
+  invalidate()
+})
 
 // Some displays change scale without firing either resize or a media query
 // event. Animated frames check DPR already; a visible still has no next frame.
@@ -194,6 +209,8 @@ onMounted(async () => {
       return
     }
     scene = created
+    resizeObserver.observe(props.heading)
+    resizeObserver.observe(props.heading.parentElement)
   } catch (error) {
     console.warn('Could not initialize the lighthouse renderer', error)
     return
@@ -246,7 +263,7 @@ onBeforeUnmount(() => {
 }
 
 /* Measure the viewport and the unobstructed bay in CSS pixels, independent
-   of the canvas buffer, native scrollbar and animated card position. */
+   of the canvas buffer, native scrollbar and intro position. */
 .bay-viewport {
   position: absolute;
   top: var(--sky-bleed);

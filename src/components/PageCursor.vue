@@ -4,7 +4,7 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { captureRing, measureTarget, mixPlane } from './cursor/geometry.js'
+import { captureRing, measureTarget } from './cursor/geometry.js'
 
 const props = defineProps({ layoutProgress: Number })
 const ring = ref(null)
@@ -18,8 +18,7 @@ const size = { normal: 32, link: 40, rail: 16, maxWidth: 300, maxHeight: 64 }
 const pointer = { x: 0, y: 0, time: 0, sweeping: false }
 const hover = { target: null, x: 0, y: 0, timer: 0 }
 const transitions = ['transitionrun', 'transitionend', 'transitioncancel']
-let projectionBuffer
-let listeners, observer, pressedTrack, magnet, morph
+let listeners, observer, parallaxObserver, pressedTrack, magnet, morph
 let pressedId = null
 let frame = 0
 
@@ -90,27 +89,32 @@ function onTransform(event) {
   schedule()
 }
 
-function setMagnet(control, card) {
+function setMagnet(control) {
   if ((magnet?.control ?? null) === control) return
   const el = ring.value
-  // One snapshot drives position, size and tilt, including mid-animation reversals.
+  // One snapshot drives position and size, including mid-animation reversals.
   morph = el.hidden ? null : captureRing(el)
   unwatch()
   el.classList.toggle('snapped', !!control)
   if (!control) return
-  const surface = card || control
-  const moving = surface.getAnimations().some(a => a.transitionProperty === 'transform' && a.playState === 'running')
-  const container = card || control.closest('.top-nav')
-  magnet = { control, card, surface, container, moving, dirty: true, measure: measureTarget(control, card) }
+  const moving = control.getAnimations().some(a => a.transitionProperty === 'transform' && a.playState === 'running')
+  const container = control.closest('.hero-identity, .top-nav')
+  magnet = { control, container, moving, dirty: true, measure: measureTarget(control) }
   observer.observe(control)
   if (container) observer.observe(container)
-  for (const type of transitions) surface.addEventListener(type, onTransform)
+  // The title only moves on whole-pixel steps, not every scene frame.
+  if (container?.classList.contains('hero-identity')) {
+    parallaxObserver ??= new MutationObserver(schedule)
+    parallaxObserver.observe(container, { attributeFilter: ['style'] })
+  }
+  for (const type of transitions) control.addEventListener(type, onTransform)
 }
 
 function unwatch() {
   if (!magnet) return
-  for (const type of transitions) magnet.surface.removeEventListener(type, onTransform)
+  for (const type of transitions) magnet.control.removeEventListener(type, onTransform)
   observer.disconnect()
+  parallaxObserver?.disconnect()
   magnet = null
 }
 
@@ -126,7 +130,7 @@ function hide() {
   root.classList.remove('dot-cursor')
 }
 
-function place(cx, cy, width, height, radius, projection = null) {
+function place(cx, cy, width, height, radius) {
   const el = ring.value
   if (morph) {
     const t = Math.min(1, (performance.now() - morph.start) / motion.snap)
@@ -136,17 +140,11 @@ function place(cx, cy, width, height, radius, projection = null) {
     width += (morph.width - width) * remaining
     height += (morph.height - height) * remaining
     radius += (morph.radius - radius) * remaining
-    if (t < 1) {
-      if (projection || morph.projection) {
-        projectionBuffer ??= new DOMMatrix()
-        projection = mixPlane(morph.projection, projection, remaining, projectionBuffer)
-      }
-      schedule()
-    } else morph = null
+    if (t < 1) schedule()
+    else morph = null
   }
   el.classList.toggle('morphing', !!morph)
   el.style.translate = `calc(${cx}px - 50%) calc(${cy}px - 50%)`
-  el.style.transform = projection || 'none'
   el.style.width = `${width}px`
   el.style.height = `${height}px`
   el.style.borderRadius = `${radius}px`
@@ -179,12 +177,11 @@ function draw() {
   if (control.matches('.surface-link')) return follow(size.link)
 
   const rect = control.getBoundingClientRect()
-  const card = magnet?.control === control ? magnet.card : control.closest('.hero-identity')
-  if (!track && !card && (rect.width > size.maxWidth || rect.height > size.maxHeight)) return follow(size.link)
-  setMagnet(control, card)
+  if (!track && (rect.width > size.maxWidth || rect.height > size.maxHeight)) return follow(size.link)
+  setMagnet(control)
   const box = magnet.measure(rect, magnet.dirty)
   magnet.dirty = false
-  place(box.x, box.y, box.width, box.height, box.radius, box.projection)
+  place(box.x, box.y, box.width, box.height, box.radius)
   if (magnet.moving) schedule()
 }
 

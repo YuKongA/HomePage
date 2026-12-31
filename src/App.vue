@@ -31,7 +31,7 @@
     <section
       id="top"
       class="hero-stage"
-      :class="[`hero-stage--${atmosphere}`, { stacked, moving }]"
+      :class="{ stacked, moving }"
       :style="[viewportStyle, skyStyle, layout]"
       ref="heroStage"
     >
@@ -43,37 +43,30 @@
         :pointer-x="pointerX"
         :pointer-y="pointerY"
         :layout-moving="moving"
+        :heading="heroName"
         @visibility="onSceneVisibility"
       />
 
-      <div ref="heroOverlay" class="hero-overlay">
-        <div class="hero-right-col">
-          <div class="hero-identity" :style="heroCardStyle">
-            <h1 class="hero-name">YuKongA</h1>
-            <p class="hero-tagline"><span v-for="phrase in copy.hero.tagline" :key="phrase">{{ phrase }}</span></p>
-            <div class="hero-cta-row">
-              <a
-                href="https://github.com/YuKongA/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="action-link hero-ext-link"
-                :class="atmosphere === 'day' ? 'action-link--on-light' : 'action-link--on-dark'"
-              >
-                <span>{{ copy.hero.ctaGithub }}</span>
-                <AppIcon :icon="ChevronForward" :size="14" />
-              </a>
-              <a
-                href="https://ifdian.net/a/YuKongA/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="action-link hero-ext-link"
-                :class="atmosphere === 'day' ? 'action-link--on-light' : 'action-link--on-dark'"
-              >
-                <span>{{ copy.hero.ctaSponsor }}</span>
-                <AppIcon :icon="ChevronForward" :size="14" />
-              </a>
-            </div>
-          </div>
+      <div class="hero-identity">
+        <h1 ref="heroName" class="hero-name">YuKongA</h1>
+        <p class="hero-tagline"><span v-for="phrase in copy.hero.tagline" :key="phrase">{{ phrase }}</span></p>
+        <div class="hero-cta-row">
+          <a
+            href="https://github.com/YuKongA/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="action-link hero-ext-link"
+          >
+            <span>{{ copy.hero.ctaGithub }}</span>
+          </a>
+          <a
+            href="https://ifdian.net/a/YuKongA/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="action-link hero-ext-link"
+          >
+            <span>{{ copy.hero.ctaSponsor }}</span>
+          </a>
         </div>
       </div>
 
@@ -136,7 +129,7 @@ const navItems = computed(() =>
 )
 
 const heroStage = ref(null)
-const heroOverlay = ref(null)
+const heroName = ref(null)
 const miuixSection = ref(null)
 const topNavRef = ref(null)
 const isScrolled = ref(false)
@@ -151,7 +144,6 @@ let hasPointer = false
 let pointerRaf = 0
 let scrollRaf = 0
 let sectionEls = []
-let overlayObserver = null
 let showcaseObserver = null
 let showcaseIdleId = 0
 let loadShowcase = null
@@ -210,19 +202,6 @@ function onSettingsVisibility(visible) {
 }
 
 const { progress, layout, stacked, moving } = useHeroLayout()
-const tiltStrength = ref(1)
-const heroCardStyle = computed(() => {
-  const strength = tiltStrength.value * (1 - layout.value['--stack'])
-  if (!strength) return { transform: 'none', '--tilt-duration': '0s' }
-  const rotY = (-6.5 + pointerX.value * 7.5) * strength
-  const rotX = (2 - pointerY.value * 5) * strength
-  const tx = pointerX.value * 6 * strength
-  const ty = pointerY.value * 4 * strength
-  return {
-    '--tilt-duration': progress.value === 0 ? '0.16s' : '0s',
-    transform: `perspective(1100px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`,
-  }
-})
 
 const toggleLang = () => {
   lang.value = lang.value === 'zh' ? 'en' : 'zh'
@@ -274,7 +253,6 @@ const onScroll = () => {
 }
 
 const onResize = () => {
-  tiltStrength.value = Math.min(1, window.innerWidth / 1440)
   if (hasPointer && sceneVisible) schedulePointerUpdate()
   topNavRef.value?.updateNavPill(false)
   if (iosWebKit) {
@@ -291,17 +269,6 @@ onMounted(() => {
   window.addEventListener('blur', onPointerLeave)
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
-
-  let cardsHeight = 0
-  overlayObserver = new ResizeObserver((entries) => {
-    for (const { target, contentRect } of entries) {
-      if (cardsHeight !== contentRect.height) {
-        cardsHeight = contentRect.height
-        target.style.setProperty('--cards-height', `${cardsHeight}px`)
-      }
-    }
-  })
-  overlayObserver.observe(heroOverlay.value)
 
   if (!showcaseReady.value) {
     loadShowcase = () => {
@@ -351,7 +318,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onResize)
   if (loadShowcase) window.removeEventListener('hashchange', loadShowcase)
-  overlayObserver?.disconnect()
   showcaseObserver?.disconnect()
 })
 </script>
@@ -365,8 +331,6 @@ onBeforeUnmount(() => {
 }
 
 .hero-stage {
-  --wide-gutter: clamp(var(--page-gutter), 13vw - 68px, 128px);
-  --hero-gutter: calc(var(--wide-gutter) + (var(--page-gutter) - var(--wide-gutter)) * var(--stack));
   --bay-clearance: clamp(280px, 76vw, clamp(480px, 64svh, 800px));
   --stack-room: max(var(--split-width) - 100vw, var(--split-ratio) * 100svh - 100vw);
   --hero-bleed: clamp(84px, 96px - var(--stack-room) * 0.1, 96px);
@@ -374,9 +338,6 @@ onBeforeUnmount(() => {
   --sky-bleed: 0px;
   --scene-inset: calc(var(--safe-top) + var(--sky-bleed));
   --side: calc(1 - var(--stack));
-  --panel-padding: calc(16px + clamp(0px, 0.4vw - 4px, 2px) * var(--side))
-    calc(18px + clamp(0px, 0.8vw - 8px, 4px) * var(--side));
-  --panel-radius: calc(22px + clamp(0px, 0.8vw - 8px, 4px) * var(--side));
   position: relative;
   margin-top: calc(-1 * var(--sky-bleed));
   min-height: calc(var(--scene-height) + var(--hero-bleed) + var(--sky-bleed));
@@ -387,15 +348,14 @@ onBeforeUnmount(() => {
   --wide-top: clamp(76px, 13svh, 96px);
   --wide-bottom: clamp(20px, 10svh - 28px, 64px);
   --stack-top: 80px;
-  --stack-bottom: 28px;
+  --stack-bottom: clamp(28px, 20svh - 84px, 156px);
   padding-top: var(--scene-inset);
-  --panel-bottom: calc(var(--wide-bottom) * var(--side) + var(--stack-bottom) * var(--stack));
-  padding-bottom: calc(var(--panel-bottom) + var(--safe-bottom) + var(--hero-bleed));
+  padding-bottom: calc(var(--wide-bottom) * var(--side) + var(--stack-bottom) * var(--stack) + var(--safe-bottom) + var(--hero-bleed));
 }
 
-/* Reserve the stacked card's footprint while the layout changes. */
+/* Keep a stable drawing buffer while the introduction moves below the bay. */
 .hero-stage.moving {
-  --bay-reserve: calc(var(--bay-clearance) + var(--stack-top) + var(--stack-bottom) + 180px + var(--scene-inset) + var(--safe-bottom) + var(--hero-bleed));
+  --bay-reserve: calc(var(--bay-clearance) + var(--stack-top) + var(--stack-bottom) + 230px + var(--scene-inset) + var(--safe-bottom) + var(--hero-bleed));
 }
 
 /* Protect the navigation without tinting the sun, ridges or water. */
@@ -413,86 +373,78 @@ onBeforeUnmount(() => {
   transition: opacity 0.26s ease-out;
 }
 
-.hero-overlay {
-  position: relative;
-  z-index: 3;
-  width: 100%;
-  display: flex;
-  justify-content: flex-end;
-  --left: max(var(--page-gutter), var(--safe-left));
-  --right: max(var(--page-gutter), var(--safe-right));
-  --available: calc(100% - var(--left) - var(--right));
-  /* Resolve constraints at the endpoints. Clamping the moving box would
-     make one axis stop while the other is still travelling. */
-  --wide-width: min(var(--available), 440px);
-  --stack-width: min(var(--available), clamp(520px, 72vw, 640px));
-  --wide-inset: min(max(var(--wide-gutter), 50vw - 624px, var(--right)), 100% - var(--left) - var(--wide-width));
-  --stack-inset: calc(var(--right) + (var(--available) - var(--stack-width)) / 2);
-  --free: calc(100svh - var(--safe-top) - var(--safe-bottom) - var(--cards-height, 100svh));
-  --wide-y: max(var(--wide-top), (var(--free) + var(--wide-top) - var(--wide-bottom)) / 2);
-  --stack-y: max(var(--stack-top) + var(--bay-clearance), var(--free) - var(--stack-bottom));
-  --inset: calc(var(--wide-inset) * var(--side) + var(--stack-inset) * var(--stack));
-  --y: calc(var(--wide-y) * var(--side) + var(--stack-y) * var(--stack));
-  transform: translate3d(calc(-1 * var(--inset)), var(--y), 0);
-  margin-bottom: var(--wide-top);
-}
-
-.stacked .hero-overlay {
-  margin-bottom: calc(var(--stack-top) + var(--bay-clearance));
-}
-
-.moving .hero-overlay {
-  margin-bottom: var(--y);
-}
-
-.hero-right-col {
-  flex: none;
-  width: calc(var(--wide-width) * var(--side) + var(--stack-width) * var(--stack));
+/* Ark Pixel 12px Prop zh-Hans, subset for the two hero translations. */
+@font-face {
+  font-family: 'Ark Pixel';
+  src: url('/fonts/ark-pixel-hero.woff2') format('woff2');
+  font-display: swap;
 }
 
 .hero-identity {
-  padding: var(--panel-padding);
-  border-radius: var(--panel-radius);
-  background: rgba(18, 26, 46, 0.58);
-  backdrop-filter: blur(16px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  color: #f6f8ff;
-  will-change: transform;
-  transition:
-    transform var(--tilt-duration) cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
-    border-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
-    color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+  position: relative;
+  z-index: 3;
+  flex: none;
+  color: #fff;
+  font-family: 'Ark Pixel', system-ui, sans-serif;
+  text-shadow: 0 2px 0 rgb(9 27 51 / 65%), 0 2px 6px rgb(6 19 43 / 48%);
+  --left: max(var(--page-gutter), var(--safe-left));
+  --right: max(var(--page-gutter), var(--safe-right));
+  --available: calc(100% - var(--left) - var(--right));
+  --wide-width: min(42%, 36rem, var(--available));
+  --stack-width: min(var(--available) - 16px, 30rem);
+  --wide-inset: max(var(--right), 50% - var(--page-gutter) - var(--wide-width));
+  --stack-inset: calc(var(--right) + (var(--available) - var(--stack-width)) / 2);
+  width: calc(var(--wide-width) * var(--side) + var(--stack-width) * var(--stack));
+  margin-left: auto;
+  margin-right: calc(var(--wide-inset) * var(--side) + var(--stack-inset) * var(--stack));
+
+  /* In translateY, 100% is the actual text height, including translated lines. */
+  --free: calc(100svh - var(--safe-top) - var(--safe-bottom) - 100%);
+  --wide-y: max(var(--wide-top), var(--free) / 2 - 1svh);
+  --stack-y: max(var(--stack-top) + var(--bay-clearance), var(--free) - var(--stack-bottom));
+  transform: translateY(calc(var(--wide-y) * var(--side) + var(--stack-y) * var(--stack)));
+  margin-bottom: calc(var(--wide-top) * var(--side) + (var(--stack-top) + var(--bay-clearance)) * var(--stack));
 }
 
-.stacked .hero-identity {
-  backdrop-filter: blur(12px) saturate(140%);
-}
-
-.hero-stage--day .hero-identity {
-  background: rgba(255, 255, 255, 0.66);
-  border-color: rgba(255, 255, 255, 0.32);
-  color: #142038;
+/* Feather the daylight over the water without blurring the scenery. */
+.hero-identity::before {
+  content: '';
+  position: absolute;
+  inset: 14% -32% -44% -42%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse, #081d3894 0%, #081d3866 36%, transparent 71%);
+  opacity: var(--nav-shade);
 }
 
 .hero-name {
+  width: min(100%, 5em);
+  aspect-ratio: 37.5 / 9.5;
+  color: color-mix(in srgb, #fff1d9, #f6fcff calc(100% * var(--nav-shade)));
   font-size: var(--fs-hero);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
+  font-weight: 400;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Only replace the visible ink once a scene frame exists. Keep the real h1
+   for selection, assistive technology, context loss and non-GPU browsers. */
+@media (forced-colors: none) {
+  .hero-stage:has(.lighthouse-canvas.ready) .hero-name {
+    color: transparent;
+    text-shadow: none;
+  }
 }
 
 .hero-tagline {
-  margin-top: 8px;
-  text-wrap: balance;
-  font-size: var(--fs-body);
-  line-height: 1.55;
-  opacity: 0.88;
-}
-
-/* Keep the English introduction on two balanced lines as the cards widen. */
-.hero-tagline:lang(en) {
-  max-width: 400px;
+  margin-top: clamp(12px, 1.1vw, 18px);
+  text-wrap: pretty;
+  font-size: clamp(1.125rem, 1.7vw, 1.5rem);
+  line-height: 1.42;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .hero-tagline:lang(zh) span {
@@ -501,16 +453,34 @@ onBeforeUnmount(() => {
 }
 
 .hero-cta-row {
-  margin-top: 12px;
-  margin-left: -10px;
+  margin-top: clamp(10px, 1.1vw, 18px);
   display: flex;
-  align-items: center;
+  margin-inline-start: -10px;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 12px;
 }
 
 .hero-ext-link {
-  min-height: 34px;
+  min-height: 44px;
+  color: #fff0c8;
+  font-size: clamp(1.125rem, 1.55vw, 1.5rem);
+  font-weight: 400;
+  gap: 10px;
+}
+
+.hero-ext-link::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 80% 100%, 80% 40%, 60% 40%, 60% 60%, 40% 60%, 40% 80%, 20% 80%, 20% 100%, 0 100%, 0 80%, 20% 80%, 20% 60%, 40% 60%, 40% 40%, 60% 40%, 60% 20%, 0 20%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hero-ext-link:hover {
+    color: #fff;
+    background: rgb(255 255 255 / 14%);
+  }
 }
 
 /* Scroll cue */
@@ -589,12 +559,6 @@ onBeforeUnmount(() => {
       --sky-bleed: clamp(0px, var(--screen-height, 100svh) - 100svh, 72px - var(--safe-top));
       --scene-height: clamp(100lvh, var(--screen-height, 100lvh), 100svh + 224px);
     }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-identity {
-    transform: none !important;
   }
 }
 </style>

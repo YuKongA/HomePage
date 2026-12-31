@@ -55,7 +55,7 @@
   --radius-pill: 999px;
 
   /* Unified 5-step type scale */
-  --fs-hero: clamp(1.75rem, 1.2vw + 1rem, 2.125rem);
+  --fs-hero: clamp(3rem, 4.8vw + 1.25rem, 6.5rem);
   --fs-section: clamp(1.45rem, 2.3vw, 1.75rem);
   --fs-title: 1.0625rem;
   --fs-body: 0.9375rem;
@@ -263,28 +263,10 @@ img {
   transition: color 0.18s ease, background-color 0.18s ease;
 }
 
-.action-link--on-dark {
-  color: rgba(242, 246, 255, 0.86);
-}
-
-.action-link--on-light {
-  color: rgba(20, 32, 56, 0.78);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .action-link:hover {
     color: var(--text-primary);
     background: var(--surface-subtle);
-  }
-
-  .action-link--on-dark:hover {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.12);
-  }
-
-  .action-link--on-light:hover {
-    color: #142038;
-    background: rgba(20, 32, 56, 0.07);
   }
 }
 

@@ -17,6 +17,7 @@ import { createSkyAtlas } from './skyAtlas.js'
 import { createBeamSweep, createGlazing, createLightEffects, createLights, createLocalLight, lampColors } from './lights.js'
 import { createVoxelBirds, createVoxelFireflies } from './voxelLife.js'
 import { createWater } from './water.js'
+import { createWordmark } from './wordmark.js'
 
 const rot2 = (v, c, s) => vec2(c.mul(v.x).add(s.mul(v.y)), s.negate().mul(v.x).add(c.mul(v.y)))
 
@@ -421,7 +422,8 @@ export async function createScene(canvas, props, onDeviceLost) {
   const mountains = createMountains(uniforms)
   const birds = createVoxelBirds(uniforms)
   const fireflies = createVoxelFireflies(uniforms)
-  scene.add(shore, tower, ...mountains, water, sky, createGlazing(uniforms), effects, birds, fireflies)
+  const title = createWordmark(props.heading, uniforms)
+  scene.add(shore, tower, ...mountains, water, sky, createGlazing(uniforms), effects, birds, fireflies, title.mesh)
   // The static tower shares the coast shader and its light-space depth pass.
   for (const mesh of [shore, tower]) {
     mesh.layers.enable(1)
@@ -453,6 +455,11 @@ export async function createScene(canvas, props, onDeviceLost) {
     pixelHeight = ph
     budget.resize(pw, ph)
     renderScale = null
+  }
+
+  function fitHeading(x, y, width, height) {
+    view.orbit(0, 0)
+    title.fit(view.camera, x, y, width, height)
   }
 
   function restore() {
@@ -491,6 +498,7 @@ export async function createScene(canvas, props, onDeviceLost) {
     const yaw = still ? 0 : 0.032 * Math.sin(t * 0.43) - 0.13 * pointerX
     const pitch = still ? 0 : 0.009 * Math.sin(t * 0.32) + 0.018 * pointerY
     view.orbit(yaw, pitch)
+    title.place(view.camera)
     // Only bust the mirror cache on deliberate pointer motion, not subtle idle breathing.
     const moved = Math.abs(yaw - mirrorYaw) + Math.abs(pitch - mirrorPitch) > 0.012
     if (still || moved || t + .001 >= nextMirror) {
@@ -526,6 +534,7 @@ export async function createScene(canvas, props, onDeviceLost) {
   function dispose() {
     disposed = true
     mirrorMaterial.dispose()
+    title.dispose()
     skyAtlas.dispose()
     surfaceAtlas.dispose()
     pierVisibility.dispose()
@@ -540,5 +549,5 @@ export async function createScene(canvas, props, onDeviceLost) {
     renderer.dispose()
   }
 
-  return { resize, render, budget, dispose }
+  return { resize, fitHeading, render, budget, dispose }
 }

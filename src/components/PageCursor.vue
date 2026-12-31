@@ -12,7 +12,7 @@ const desktop = window.matchMedia('screen and (hover: hover) and (pointer: fine)
 const root = document.documentElement
 const controls = 'a[href], button, [role="switch"]'
 const tracks = '[role="slider"], [role="scrollbar"]'
-const native = 'input, textarea, select, [contenteditable], :disabled, [aria-disabled="true"]'
+const native = 'input, textarea, select, [contenteditable], :disabled, [aria-disabled="true"], [popover]'
 const motion = { snap: 180, dwell: 75, gap: 150, slop: 10, maxGap: 10, sweepSpeed: 1 } // ms, px, px/ms
 const size = { normal: 32, link: 40, rail: 16, maxWidth: 300, maxHeight: 64 }
 const pointer = { x: 0, y: 0, time: 0, sweeping: false }
@@ -176,10 +176,10 @@ function draw() {
     return follow(rail ? size.rail : size.normal)
   }
   if (!wantsHover(control)) return follow()
-  if (control.matches('.hud-header-toggle, .surface-link')) return follow(size.link)
+  if (control.matches('.surface-link')) return follow(size.link)
 
   const rect = control.getBoundingClientRect()
-  const card = magnet?.control === control ? magnet.card : control.closest('.hud-card, .hero-identity')
+  const card = magnet?.control === control ? magnet.card : control.closest('.hero-identity')
   if (!track && !card && (rect.width > size.maxWidth || rect.height > size.maxHeight)) return follow(size.link)
   setMagnet(control, card)
   const box = magnet.measure(rect, magnet.dirty)

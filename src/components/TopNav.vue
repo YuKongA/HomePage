@@ -41,11 +41,30 @@
         <span class="nav-sep" aria-hidden="true"></span>
         <button
           type="button"
+          class="nav-tool-btn nav-settings-btn"
+          popovertarget="lighthouse-settings"
+          :aria-label="settingsLabel"
+          :title="settingsLabel"
+        >
+          <AppIcon :icon="Tune" :size="22" />
+        </button>
+        <div
+          id="lighthouse-settings"
+          popover="auto"
+          role="group"
+          :aria-label="settingsLabel"
+          @toggle="emit('settings-visibility', $event.newState === 'open')"
+        >
+          <slot name="settings" />
+        </div>
+        <button
+          type="button"
           class="nav-tool-btn nav-lang-btn"
-          :aria-label="lang === 'zh' ? 'Switch to English' : '切换为中文'"
+          :aria-label="languageLabel"
+          :title="languageLabel"
           @click="emit('toggle-lang')"
         >
-          {{ lang === 'zh' ? 'EN' : '中文' }}
+          <AppIcon :icon="Translate" :size="22" />
         </button>
       </div>
     </div>
@@ -54,6 +73,8 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Translate, Tune } from '../data/uiIcons.js'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   scrolled: { type: Boolean, default: false },
@@ -63,8 +84,10 @@ const props = defineProps({
   lang: { type: String, required: true },
 })
 
-const emit = defineEmits(['toggle-lang', 'reset-active'])
+const emit = defineEmits(['toggle-lang', 'reset-active', 'settings-visibility'])
 
+const settingsLabel = computed(() => props.lang === 'zh' ? '灯塔设置' : 'Lighthouse settings')
+const languageLabel = computed(() => props.lang === 'zh' ? 'Switch to English' : '切换为中文')
 const navLinksRef = ref(null)
 const navLinkEls = {}
 const navPillLeft = ref(0)
@@ -128,6 +151,7 @@ defineExpose({ updateNavPill })
   right: 0;
   z-index: 50;
   --nav-gap: 16px;
+  --nav-width: 1048px;
   --nav-gutter: var(--hero-gutter);
   padding: calc(var(--nav-gap) - 12px) max(var(--nav-gutter), var(--safe-right))
     var(--nav-gap) max(var(--nav-gutter), var(--safe-left));
@@ -137,6 +161,7 @@ defineExpose({ updateNavPill })
 
 .top-nav-wrap.scrolled {
   --nav-gap: 12px;
+  --nav-width: 580px;
   --nav-gutter: 16px;
 }
 
@@ -144,7 +169,7 @@ defineExpose({ updateNavPill })
   position: relative;
   pointer-events: auto;
   width: 100%;
-  max-width: 1048px;
+  max-width: var(--nav-width);
   margin: 0 auto;
   padding: 6px 0;
   border-radius: var(--radius-pill);
@@ -180,7 +205,6 @@ defineExpose({ updateNavPill })
 }
 
 .top-nav-wrap.scrolled .top-nav {
-  max-width: 536px;
   padding: 6px 8px;
   color: var(--text-primary);
   text-shadow: none;
@@ -298,13 +322,12 @@ defineExpose({ updateNavPill })
 }
 
 .nav-tool-btn {
+  width: 36px;
   height: 30px;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: inherit;
-  font-size: var(--fs-meta);
-  font-weight: 550;
   opacity: 0.96;
   cursor: pointer;
   display: inline-flex;
@@ -313,8 +336,58 @@ defineExpose({ updateNavPill })
   transition: background-color 0.18s ease, opacity 0.18s ease, transform 0.14s ease;
 }
 
-.nav-lang-btn {
-  width: 44px;
+.nav-settings-btn:has(+ :popover-open) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.scrolled .nav-settings-btn:has(+ :popover-open) {
+  background: var(--surface-subtle-hover);
+}
+
+#lighthouse-settings {
+  --settings-top: calc(var(--safe-top) + var(--nav-gap) + 50px);
+  position: fixed;
+  inset: var(--settings-top) max(var(--safe-right), var(--nav-gutter), (100% - var(--nav-width)) / 2) auto auto;
+  margin: 0;
+  width: min(360px, 100% - max(var(--safe-left), var(--nav-gutter)) - max(var(--safe-right), var(--nav-gutter)));
+  max-height: calc(100dvh - var(--settings-top) - var(--safe-bottom) - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-nav);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--surface-card) 85%, transparent);
+  backdrop-filter: blur(24px) saturate(145%);
+  box-shadow: 0 8px 32px rgba(8, 12, 28, 0.16);
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #lighthouse-settings {
+    --closed-transform: translateY(-8px) scale(0.97);
+    transform-origin: calc(100% - 62px) top;
+    transform: var(--closed-transform);
+    opacity: 0;
+    pointer-events: none;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  #lighthouse-settings:popover-open {
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    transition-duration: 250ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @starting-style {
+    #lighthouse-settings:popover-open {
+      transform: var(--closed-transform);
+      opacity: 0;
+    }
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {

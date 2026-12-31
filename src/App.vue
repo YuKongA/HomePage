@@ -8,14 +8,30 @@
       :active-section="activeSection"
       :lang="lang"
       @toggle-lang="toggleLang"
+      @settings-visibility="onSettingsVisibility"
       @reset-active="activeSection = ''"
-    />
-
-    <!-- North Shore Lighthouse + floating glass HUD -->
+    >
+      <template #settings>
+        <MiuixHudPanel
+          v-model:lit="lighthouseLit"
+          v-model:brightness="lighthouseBrightness"
+          :default-brightness="DEFAULT_BRIGHTNESS"
+          :hour="sceneHour"
+          :cycling="isCycling"
+          :is-live="isLiveTime"
+          :atmosphere="atmosphere"
+          :copy="copy.hero.hud"
+          @update:hour="onScrubHour"
+          @toggle-cycle="toggleCycle"
+          @reset-time="resetToCurrentTime"
+          @reset-brightness="resetBrightness"
+        />
+      </template>
+    </TopNav>
     <section
       id="top"
       class="hero-stage"
-      :class="[`hero-stage--${atmosphere}`, { stacked, moving, 'drawer-moving': drawerMoving }]"
+      :class="[`hero-stage--${atmosphere}`, { stacked, moving }]"
       :style="[viewportStyle, skyStyle, layout]"
       ref="heroStage"
     >
@@ -26,29 +42,12 @@
         :hour="sceneHour"
         :pointer-x="pointerX"
         :pointer-y="pointerY"
-        :layout-moving="moving || drawerMoving"
+        :layout-moving="moving"
         @visibility="onSceneVisibility"
       />
 
       <div ref="heroOverlay" class="hero-overlay">
         <div class="hero-right-col">
-          <MiuixHudPanel
-            v-model:lit="lighthouseLit"
-            v-model:brightness="lighthouseBrightness"
-            :default-brightness="DEFAULT_BRIGHTNESS"
-            :hour="sceneHour"
-            :cycling="isCycling"
-            :is-live="isLiveTime"
-            :atmosphere="atmosphere"
-            :card-style="heroCardStyle"
-            :copy="copy.hero.hud"
-            @update:hour="onScrubHour"
-            @toggle-cycle="toggleCycle"
-            @reset-time="resetToCurrentTime"
-            @reset-brightness="resetBrightness"
-            @drawer-motion="drawerMoving = $event"
-          />
-
           <div class="hero-identity" :style="heroCardStyle">
             <h1 class="hero-name">YuKongA</h1>
             <p class="hero-tagline"><span v-for="phrase in copy.hero.tagline" :key="phrase">{{ phrase }}</span></p>
@@ -140,12 +139,12 @@ const heroStage = ref(null)
 const heroOverlay = ref(null)
 const miuixSection = ref(null)
 const topNavRef = ref(null)
-const drawerMoving = ref(false)
 const isScrolled = ref(false)
 const activeSection = ref('')
 const showcaseReady = ref(Boolean(window.location.hash && window.location.hash !== '#top'))
 
 let sceneVisible = false
+let settingsVisible = false
 let clientX = 0
 let clientY = 0
 let hasPointer = false
@@ -189,20 +188,26 @@ const {
   lighthouseBrightness,
   accentColor,
   iosWebKit,
-  setSceneVisible,
+  setCycleVisible,
   toggleCycle,
   onScrubHour,
   resetToCurrentTime,
   resetBrightness,
   setAccentColor,
-} = useDayCycle((visible) => {
-  sceneVisible = visible
-  updateHeroPointer()
-})
+} = useDayCycle()
 
 const MiuixShowcase = defineAsyncComponent(() => import('./components/MiuixShowcase.vue'))
 
-const onSceneVisibility = (visible) => setSceneVisible(visible)
+function onSceneVisibility(visible) {
+  sceneVisible = visible
+  updateHeroPointer()
+  setCycleVisible(sceneVisible || settingsVisible)
+}
+
+function onSettingsVisibility(visible) {
+  settingsVisible = visible
+  setCycleVisible(sceneVisible || settingsVisible)
+}
 
 const { progress, layout, stacked, moving } = useHeroLayout()
 const tiltStrength = ref(1)
@@ -372,8 +377,6 @@ onBeforeUnmount(() => {
   --panel-padding: calc(16px + clamp(0px, 0.4vw - 4px, 2px) * var(--side))
     calc(18px + clamp(0px, 0.8vw - 8px, 4px) * var(--side));
   --panel-radius: calc(22px + clamp(0px, 0.8vw - 8px, 4px) * var(--side));
-  --panel-gap: calc(16px - clamp(0px, 7px - 0.5vw, 2px) * var(--side));
-  --badge-size: calc(44px - clamp(0px, 12px - 0.8vw, 4px) * var(--side));
   position: relative;
   margin-top: calc(-1 * var(--sky-bleed));
   min-height: calc(var(--scene-height) + var(--hero-bleed) + var(--sky-bleed));
@@ -390,16 +393,9 @@ onBeforeUnmount(() => {
   padding-bottom: calc(var(--panel-bottom) + var(--safe-bottom) + var(--hero-bleed));
 }
 
-/* Keep one drawing buffer through a height transition. At rest the scene
-   only renders the actual hero, including its fade into the next section. */
-.hero-stage:is(.moving, .drawer-moving) {
-  --reserve-space: calc(var(--wide-top) + var(--wide-bottom));
-  --bay-reserve: calc(var(--reserve-space) + 480px + var(--scene-inset) + var(--safe-bottom) + var(--hero-bleed));
-}
-
-.hero-stage.moving,
-.hero-stage.stacked.drawer-moving {
-  --reserve-space: calc(var(--bay-clearance) + var(--stack-top) + var(--stack-bottom));
+/* Reserve the stacked card's footprint while the layout changes. */
+.hero-stage.moving {
+  --bay-reserve: calc(var(--bay-clearance) + var(--stack-top) + var(--stack-bottom) + 180px + var(--scene-inset) + var(--safe-bottom) + var(--hero-bleed));
 }
 
 /* Protect the navigation without tinting the sun, ridges or water. */
@@ -437,8 +433,6 @@ onBeforeUnmount(() => {
   --stack-y: max(var(--stack-top) + var(--bay-clearance), var(--free) - var(--stack-bottom));
   --inset: calc(var(--wide-inset) * var(--side) + var(--stack-inset) * var(--stack));
   --y: calc(var(--wide-y) * var(--side) + var(--stack-y) * var(--stack));
-  /* At either endpoint the stage min-height already covers spare space.
-     Keep drawer growth independent of the previous frame's card height. */
   transform: translate3d(calc(-1 * var(--inset)), var(--y), 0);
   margin-bottom: var(--wide-top);
 }
@@ -454,9 +448,6 @@ onBeforeUnmount(() => {
 .hero-right-col {
   flex: none;
   width: calc(var(--wide-width) * var(--side) + var(--stack-width) * var(--stack));
-  display: flex;
-  flex-direction: column;
-  gap: var(--panel-gap);
 }
 
 .hero-identity {
@@ -466,7 +457,6 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(16px) saturate(145%);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #f6f8ff;
-  transform-origin: 50% calc(var(--panel-gap) / -2);
   will-change: transform;
   transition:
     transform var(--tilt-duration) cubic-bezier(0.22, 1, 0.36, 1),
@@ -475,8 +465,7 @@ onBeforeUnmount(() => {
     color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.stacked .hero-identity,
-.stacked :deep(.hud-card) {
+.stacked .hero-identity {
   backdrop-filter: blur(12px) saturate(140%);
 }
 

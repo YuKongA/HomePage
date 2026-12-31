@@ -9,7 +9,7 @@ const getBrowserHour = () => {
   return now.getHours() + now.getMinutes() / 60
 }
 
-export function useDayCycle(onVisibilitySync) {
+export function useDayCycle() {
   const initialHour = getBrowserHour()
   const sceneHour = ref(initialHour)
   const skyStyle = computed(() => sampleSkyStyle(sceneHour.value))
@@ -31,7 +31,7 @@ export function useDayCycle(onVisibilitySync) {
   let lastTheme = null
   let cycleRaf = 0
   let cycleStart = 0
-  let sceneVisible = false
+  let cycleVisible = false
   let clockTimer = 0
 
   const applyAccentCss = (hex) => {
@@ -81,9 +81,8 @@ export function useDayCycle(onVisibilitySync) {
     cycleRaf = requestAnimationFrame(tickCycle)
   }
 
-  const setSceneVisible = (visible) => {
-    sceneVisible = visible
-    onVisibilitySync?.(visible)
+  const setCycleVisible = (visible) => {
+    cycleVisible = visible
     if (!visible) {
       cancelAnimationFrame(cycleRaf)
       cycleRaf = 0
@@ -96,7 +95,7 @@ export function useDayCycle(onVisibilitySync) {
     isLiveTime.value = false
     isCycling.value = true
     cycleStart = performance.now() - (sceneHour.value * CYCLE_DURATION) / 24
-    if (sceneVisible) cycleRaf = requestAnimationFrame(tickCycle)
+    if (cycleVisible) cycleRaf = requestAnimationFrame(tickCycle)
   }
 
   const toggleCycle = () => {
@@ -167,7 +166,7 @@ export function useDayCycle(onVisibilitySync) {
     lighthouseBrightness,
     accentColor,
     iosWebKit,
-    setSceneVisible,
+    setCycleVisible,
     toggleCycle,
     onScrubHour,
     resetToCurrentTime,

@@ -1,22 +1,7 @@
 <template>
-  <div
-    class="hud-card"
-    :class="{
-      'hud-card--lit': isLit,
-      'hud-card--day': atmosphere === 'day',
-      'hud-card--expanded': expanded,
-    }"
-    :style="cardStyle"
-  >
-    <!-- Header row: Clickable toggle area (Icon + Title/Status + Chevron) + MiuixSwitch -->
+  <div class="hud-card" :class="{ 'hud-card--day': atmosphere === 'day' }">
     <div class="hud-header">
-      <button
-        type="button"
-        class="hud-header-toggle"
-        :aria-expanded="expanded"
-        aria-controls="hud-settings-drawer"
-        @click="expanded = !expanded"
-      >
+      <div class="hud-summary">
         <span class="hud-icon-badge" :style="badgeStyle" aria-hidden="true">
           <svg
             viewBox="0 0 24 24"
@@ -42,20 +27,10 @@
           </svg>
         </span>
         <span class="hud-titles">
-          <span class="hud-title-line">
-            <span class="hud-title">{{ copy.title }}</span>
-            <AppIcon
-              :icon="ChevronForward"
-              :size="13"
-              class="hud-chevron"
-              :class="{ rotated: expanded }"
-            />
-          </span>
-          <span class="hud-status">
-            {{ statusText }}
-          </span>
+          <span class="hud-title">{{ copy.title }}</span>
+          <span class="hud-status">{{ isLit ? copy.statusOn : copy.statusOff }}</span>
         </span>
-      </button>
+      </div>
 
       <div class="hud-switch-wrap">
         <SpringSwitch
@@ -66,105 +41,91 @@
       </div>
     </div>
 
-    <!-- Collapsible Settings Drawer (collapsed by default) -->
-    <div
-      id="hud-settings-drawer"
-      class="hud-drawer"
-      :class="{ open: expanded }"
-      :aria-hidden="!expanded"
-      :inert="!expanded"
-      @transitionrun.self="onDrawerMotion"
-      @transitionend.self="onDrawerMotion"
-      @transitioncancel.self="onDrawerMotion"
-    >
-      <div class="hud-drawer-inner">
-        <div class="hud-divider" aria-hidden="true"></div>
+    <div class="hud-divider" aria-hidden="true"></div>
 
-        <!-- Brightness row -->
-        <div class="hud-control-group">
-          <div class="hud-row-label">
-            <span class="hud-label-group">
-              <span>{{ copy.brightness }}</span>
-              <button
-                v-if="Math.round(brightness) !== defaultBrightness"
-                type="button"
-                class="hud-mini-btn"
-                :aria-label="copy.resetBrightness"
-                :title="copy.resetBrightness"
-                @click="emit('reset-brightness')"
-              >
-                <AppIcon :icon="Reset" :size="12" />
-              </button>
-            </span>
-            <span class="hud-value">{{ Math.round(brightness) }}%</span>
-          </div>
-
-          <SpringSlider
-            :model-value="brightness"
-            :display-value="displayBrightness"
-            :min="0"
-            :max="100"
-            :key-step="2"
-            :aria-label="copy.brightness"
-            :aria-valuetext="`${Math.round(brightness)}%`"
-            @update:model-value="emitBrightness"
-            @dragging="brightDragging = $event"
-          />
-        </div>
-
-        <div class="hud-divider" aria-hidden="true"></div>
-
-        <!-- 24-Hour Time & Cycle row -->
-        <div class="hud-control-group">
-          <div class="hud-row-label">
-            <span class="hud-label-group">
-              <span>{{ copy.time }}</span>
-              <button
-                type="button"
-                class="hud-mini-btn"
-                :class="{ active: cycling }"
-                :aria-pressed="cycling"
-                :aria-label="cycling ? copy.cycleStop : copy.cycleStart"
-                :title="cycling ? copy.cycleStop : copy.cycleStart"
-                @click="emit('toggle-cycle')"
-              >
-                <AppIcon :icon="cycling ? Pause : Play" :size="12" />
-                <span v-if="cycling" class="hud-cycle-text">{{ copy.cycleBadge }}</span>
-              </button>
-              <button
-                v-if="!isLive"
-                type="button"
-                class="hud-mini-btn"
-                :aria-label="copy.resetTime"
-                :title="copy.resetTime"
-                @click="emit('reset-time')"
-              >
-                <AppIcon :icon="Reset" :size="12" />
-              </button>
-            </span>
-            <span class="hud-value">{{ periodLabel }} · {{ formattedClock }}</span>
-          </div>
-
-          <SpringSlider
-            :model-value="Math.min(hour, lastHour)"
-            :display-value="displayHour"
-            :min="0"
-            :max="lastHour"
-            :key-step="0.5"
-            :aria-label="copy.time"
-            :aria-valuetext="`${periodLabel} ${formattedClock}`"
-            @update:model-value="onTimeInput"
-            @dragging="timeDragging = $event"
-          />
-        </div>
+    <!-- Brightness row -->
+    <div class="hud-control-group">
+      <div class="hud-row-label">
+        <span class="hud-label-group">
+          <span>{{ copy.brightness }}</span>
+          <button
+            v-if="Math.round(brightness) !== defaultBrightness"
+            type="button"
+            class="hud-mini-btn"
+            :aria-label="copy.resetBrightness"
+            :title="copy.resetBrightness"
+            @click="emit('reset-brightness')"
+          >
+            <AppIcon :icon="Reset" :size="12" />
+          </button>
+        </span>
+        <span class="hud-value">{{ Math.round(brightness) }}%</span>
       </div>
+
+      <SpringSlider
+        :model-value="brightness"
+        :display-value="displayBrightness"
+        :min="0"
+        :max="100"
+        :key-step="2"
+        :aria-label="copy.brightness"
+        :aria-valuetext="`${Math.round(brightness)}%`"
+        @update:model-value="emitBrightness"
+        @dragging="brightDragging = $event"
+      />
+    </div>
+
+    <div class="hud-divider" aria-hidden="true"></div>
+
+    <!-- 24-Hour Time & Cycle row -->
+    <div class="hud-control-group">
+      <div class="hud-row-label">
+        <span class="hud-label-group">
+          <span>{{ copy.time }}</span>
+          <button
+            type="button"
+            class="hud-mini-btn"
+            :class="{ active: cycling }"
+            :aria-pressed="cycling"
+            :aria-label="cycling ? copy.cycleStop : copy.cycleStart"
+            :title="cycling ? copy.cycleStop : copy.cycleStart"
+            @click="emit('toggle-cycle')"
+          >
+            <AppIcon :icon="cycling ? Pause : Play" :size="12" />
+            <span v-if="cycling" class="hud-cycle-text">{{ copy.cycleBadge }}</span>
+          </button>
+          <button
+            v-if="!isLive"
+            type="button"
+            class="hud-mini-btn"
+            :aria-label="copy.resetTime"
+            :title="copy.resetTime"
+            @click="emit('reset-time')"
+          >
+            <AppIcon :icon="Reset" :size="12" />
+          </button>
+        </span>
+        <span class="hud-value">{{ periodLabel }} · {{ formattedClock }}</span>
+      </div>
+
+      <SpringSlider
+        :model-value="Math.min(hour, lastHour)"
+        :display-value="displayHour"
+        :min="0"
+        :max="lastHour"
+        :key-step="0.5"
+        :aria-label="copy.time"
+        :aria-valuetext="`${periodLabel} ${formattedClock}`"
+        @update:model-value="onTimeInput"
+        @dragging="timeDragging = $event"
+      />
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { ChevronForward, Pause, Play, Reset } from '../data/uiIcons.js'
+import { computed } from 'vue'
+import { Pause, Play, Reset } from '../data/uiIcons.js'
 import { useSpring } from '../composables/useSpring.js'
 import AppIcon from './AppIcon.vue'
 import SpringSlider from './SpringSlider.vue'
@@ -178,7 +139,6 @@ const props = defineProps({
   cycling: { type: Boolean, default: false },
   isLive: { type: Boolean, default: true },
   atmosphere: { type: String, default: 'dusk' },
-  cardStyle: { type: Object, default: () => ({}) },
   copy: { type: Object, required: true },
 })
 
@@ -189,15 +149,9 @@ const emit = defineEmits([
   'toggle-cycle',
   'reset-time',
   'reset-brightness',
-  'drawer-motion',
 ])
 
-const expanded = ref(false)
 const lastHour = 23 + 59 / 60
-
-function onDrawerMotion(event) {
-  if (event.propertyName === 'grid-template-rows') emit('drawer-motion', event.type === 'transitionrun')
-}
 
 // ---- Reusable 3D-safe damped springs ----
 let brightDragging = false
@@ -241,12 +195,6 @@ const periodLabel = computed(() => {
   if (h >= 7.0 && h < 17.35) return props.copy.periods.day
   if (h >= 17.35 && h < 19.5) return props.copy.periods.dusk
   return props.copy.periods.night
-})
-
-const statusText = computed(() => {
-  if (!isLit.value) return props.copy.statusOff
-  if (expanded.value) return props.copy.statusOn
-  return `${props.copy.statusOn} · ${Math.round(props.brightness)}%`
 })
 
 const badgeStyle = computed(() => {
@@ -294,31 +242,13 @@ const onTimeInput = (val) => {
 
 <style scoped>
 .hud-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--panel-radius);
-  padding: var(--panel-padding);
-  background: rgba(18, 26, 46, 0.58);
-  backdrop-filter: blur(16px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  color: #f6f8ff;
-  transform-origin: 50% calc(100% + var(--panel-gap) / 2);
-  will-change: transform;
-  transition:
-    transform var(--tilt-duration) cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
-    border-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
-    color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
-
+  padding: 16px 18px 20px;
+  color: var(--text-primary);
   --m-color-slider-background: rgba(255, 255, 255, 0.16);
   --m-color-secondary: var(--m-color-slider-background);
 }
 
 .hud-card--day {
-  background: rgba(255, 255, 255, 0.66);
-  border-color: rgba(255, 255, 255, 0.32);
-  color: #141c2e;
-
   --m-color-slider-background: rgba(20, 36, 68, 0.11);
   --m-color-secondary: var(--m-color-slider-background);
 }
@@ -330,24 +260,16 @@ const onTimeInput = (val) => {
   gap: 14px;
 }
 
-.hud-header-toggle {
-  flex: 1;
+.hud-summary {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  border-radius: 14px;
+  gap: 12px;
 }
 
 .hud-icon-badge {
-  width: var(--badge-size);
-  height: var(--badge-size);
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   border-radius: 50%;
   display: flex;
@@ -386,33 +308,11 @@ const onTimeInput = (val) => {
   min-width: 0;
 }
 
-.hud-title-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .hud-title {
   font-size: var(--fs-title);
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: -0.01em;
-}
-
-.hud-chevron {
-  opacity: 0.6;
-  transform: rotate(90deg);
-  transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.18s ease;
-}
-
-@media (hover: hover) {
-  .hud-header-toggle:hover .hud-chevron {
-    opacity: 0.95;
-  }
-}
-
-.hud-chevron.rotated {
-  transform: rotate(-90deg);
 }
 
 .hud-status {
@@ -426,26 +326,6 @@ const onTimeInput = (val) => {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-}
-
-/* Smooth collapsible drawer */
-.hud-drawer {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.3s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.22s ease;
-}
-
-.hud-drawer.open {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.hud-drawer-inner {
-  overflow: hidden;
-  min-height: 0;
 }
 
 .hud-divider {
@@ -523,7 +403,7 @@ const onTimeInput = (val) => {
   }
 
   .hud-header,
-  .hud-header-toggle {
+  .hud-summary {
     gap: 8px;
   }
 
@@ -534,12 +414,6 @@ const onTimeInput = (val) => {
 
   .hud-value {
     margin-inline-start: auto;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hud-card {
-    transform: none !important;
   }
 }
 </style>

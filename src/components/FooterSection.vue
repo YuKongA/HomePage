@@ -32,7 +32,7 @@ const currentYear = new Date().getFullYear()
 <style scoped>
 .site-footer {
   margin-top: 24px;
-  padding: 28px 0;
+  padding: 28px 0 calc(28px + var(--safe-bottom));
   border-top: 1px solid var(--border-subtle);
 }
 

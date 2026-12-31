@@ -214,10 +214,10 @@ export function createScene(canvas, props) {
     nextMirror = 0
   }
 
-  function resize(w, h, clearHeight) {
+  function resize(w, h, clearHeight, safeTop) {
     width = w
     height = h
-    view.resize(w, h, clearHeight)
+    view.resize(w, h, clearHeight, safeTop)
     budget.reset()
     applyBudget()
   }

@@ -35,7 +35,7 @@ export function createView() {
   let stacked = false
   let rightSweep = 1
 
-  function resize(w, h, clearance) {
+  function resize(w, h, clearance, safeTop = 0) {
     stacked = clearance > 0
     const scale = stacked ? Math.min(w / 730, clearance / 750) : Math.min(h / height, w / 1380)
     // Crop the calibrated view around the tower. Never stretch the geometry
@@ -46,7 +46,7 @@ export function createView() {
     const towerAnchor = stacked ? 0.34 : 0.20 + 0.05 * room
     const cx = w * towerAnchor + (width / 2 - (stacked ? 405 : 400)) * scale
     rightSweep = stacked ? 0.28 : 0.23 + 0.23 * room
-    const shore = stacked ? 96 + clearance * 0.44 : h * horizon / height
+    const shore = stacked ? safeTop + 96 + clearance * 0.44 : h * horizon / height
     const cy = shore + (height / 2 - horizon) * scale
     camera.fov = mirrored.fov = THREE.MathUtils.radToDeg(2 * Math.atan(h / (2 * focal * scale)))
     camera.setViewOffset(w, h, w / 2 - cx, h / 2 - cy, w, h)

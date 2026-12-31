@@ -19,6 +19,20 @@ const toHex = ([r, g, b]) =>
 
 const toRgba = ([r, g, b], a) => `rgba(${r}, ${g}, ${b}, ${a})`
 
+// The navigation sits over the sky, whose brightness changes well before
+// the light/dark switch for the controls. Keep the static sky edge in sync.
+export function sampleSkyStyle(hour) {
+  const daylight = smoothstep(6.25, 8.5, hour) * (1 - smoothstep(16.25, 18.25, hour))
+  const night = 1 - smoothstep(4.5, 6.25, hour) + smoothstep(18.75, 20.5, hour)
+  const twilight = hour < 12 ? [66, 103, 172] : [65, 69, 128]
+  const sky = lerpRgb(lerpRgb(twilight, [40, 123, 215], daylight), [8, 14, 41], night)
+  const shade = 0.66 + 0.34 * daylight - 0.36 * night
+  return {
+    '--nav-shade': shade.toFixed(4),
+    '--bay-sky': toHex(sky),
+  }
+}
+
 // Dark-band keyframes (17:20 -> 07:00): twilight plum -> midnight navy -> pre-dawn indigo-rose
 const DARK_TWILIGHT = {
   bg: [23, 20, 40],      // #171428

@@ -270,7 +270,8 @@ let timeDragging = false
 
 const startHourSpring = () => {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (reduced || props.cycling) {
+  // The local clock wraps at midnight. Don't animate backwards through the day.
+  if (reduced || props.cycling || (props.isLive && Math.abs(props.hour - displayHour.value) > 12)) {
     if (hourRaf) {
       cancelAnimationFrame(hourRaf)
       hourRaf = 0

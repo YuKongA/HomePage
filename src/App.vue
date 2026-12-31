@@ -56,6 +56,7 @@
       id="top"
       class="hero-stage"
       :class="`hero-stage--${atmosphere}`"
+      :style="skyStyle"
       @pointermove="onHeroPointerMove"
       @pointerleave="onHeroPointerLeave"
     >
@@ -68,9 +69,6 @@
         :pointer-y="pointerY"
         @visibility="onSceneVisibility"
       />
-
-      <!-- Bleed fade below the first 100svh viewport: invisible at rest on desktop & mobile, seamless when scrolling -->
-      <div class="hero-vignette" aria-hidden="true"></div>
 
       <div class="container hero-overlay">
         <!-- Keep the entire left half pure & unobstructed for the Lighthouse + Bridge + Sunset -->
@@ -131,8 +129,7 @@
         :class="{ 'scroll-cue--hidden': isScrolled }"
         :aria-label="copy.hero.scrollHint"
       >
-        <span>{{ copy.hero.scrollHint }}</span>
-        <MiuixIcon :icon="ChevronForward" weight="medium" :size="13" class="scroll-cue-icon" />
+        <MiuixIcon :icon="ChevronForward" weight="medium" :size="22" class="scroll-cue-icon" aria-hidden="true" />
       </a>
     </section>
 
@@ -156,7 +153,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MiuixIcon, setThemeMode } from 'miuix-vue'
 import { ChevronForward } from 'miuix-vue/icons'
 import { content } from './data/content'
-import { isLightHour, sampleDayTheme } from './data/dayTheme'
+import { isLightHour, sampleDayTheme, sampleSkyStyle } from './data/dayTheme'
 import { fetchLiveStats, mergeLiveStats } from './data/githubStats'
 import LighthouseScene from './components/LighthouseScene.vue'
 import MiuixHudPanel from './components/MiuixHudPanel.vue'
@@ -183,6 +180,7 @@ const getBrowserHour = () => {
 const DEFAULT_BRIGHTNESS = 82
 const initialHour = getBrowserHour()
 const sceneHour = ref(initialHour)
+const skyStyle = computed(() => sampleSkyStyle(sceneHour.value))
 const isCycling = ref(false)
 const isLiveTime = ref(true)
 let cycleRaf = 0
@@ -402,10 +400,26 @@ watch(lang, () => {
   nextTick(() => updateNavPill(false))
 })
 
-const onResize = () => updateNavPill(false)
+// At zero scroll Safari may extend only the document background. This is
+// the page backing, not a layer over the scene or the scrolling content.
+const iosWebKit = CSS.supports('-webkit-touch-callout', 'none')
+if (iosWebKit) {
+  const root = document.documentElement.style
+  watch(() => skyStyle.value['--bay-sky'], color => root.setProperty('--bay-sky', color), { immediate: true })
+  watch(() => skyStyle.value['--nav-shade'], shade => root.setProperty('--nav-shade', shade), { immediate: true })
+}
+
+const onResize = () => {
+  updateNavPill(false)
+  if (iosWebKit) {
+    // Unlike innerHeight this does not change as the address bar retracts.
+    document.documentElement.style.setProperty('--screen-height', `${screen.height}px`)
+  }
+}
 
 onMounted(() => {
   applyDynamicThemeForHour(sceneHour.value)
+  onResize()
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
   if (navLinksRef.value && typeof ResizeObserver !== 'undefined') {
@@ -436,6 +450,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .page-root {
   min-height: 100svh;
+  background: var(--bg-page);
   display: flex;
   flex-direction: column;
 }
@@ -443,17 +458,23 @@ onBeforeUnmount(() => {
 /* ---- Morphing Navigation Bar ---- */
 .top-nav-wrap {
   position: fixed;
-  top: 0;
+  /* Keep the entire fixed box away from Safari's top-edge tint probe.
+     Padding on a full-width box at top: 0 still covers that probe. */
+  top: calc(var(--safe-top) + 12px);
   left: 0;
   right: 0;
   z-index: 50;
-  padding: 16px clamp(18px, 4vw, 36px);
+  --nav-gap: 16px;
+  --nav-gutter: var(--page-gutter);
+  padding: calc(var(--nav-gap) - 12px) max(var(--nav-gutter), var(--safe-right))
+    var(--nav-gap) max(var(--nav-gutter), var(--safe-left));
   pointer-events: none;
   transition: padding 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .top-nav-wrap.scrolled {
-  padding: 12px 16px;
+  --nav-gap: 12px;
+  --nav-gutter: 16px;
 }
 
 .top-nav {
@@ -645,13 +666,17 @@ onBeforeUnmount(() => {
 /* ---- HERO STAGE ---- */
 .hero-stage {
   --hero-bleed: 96px;
+  --scene-height: 100svh;
+  --sky-bleed: 0px;
+  --scene-inset: calc(var(--safe-top) + var(--sky-bleed));
   position: relative;
-  min-height: calc(100svh + var(--hero-bleed));
+  margin-top: calc(-1 * var(--sky-bleed));
+  min-height: calc(var(--scene-height) + var(--hero-bleed) + var(--sky-bleed));
   width: 100%;
   display: flex;
   align-items: flex-start;
   overflow: hidden;
-  padding: 96px 0 calc(64px + var(--hero-bleed));
+  padding: calc(96px + var(--safe-top)) 0 calc(64px + var(--safe-bottom) + var(--hero-bleed));
 }
 
 /* Protect the navigation without tinting the sun, ridges or water. */
@@ -659,42 +684,14 @@ onBeforeUnmount(() => {
   content: '';
   position: absolute;
   inset: 0 0 auto;
-  height: 130px;
+  height: calc(130px + var(--scene-inset));
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(#09163159, #09163140 38%, transparent);
-}
-
-.hero-stage--day {
-  --bay-sky: #287bd7;
-}
-
-.hero-stage--dawn {
-  --bay-sky: #4267ac;
-}
-
-.hero-stage--night {
-  --bay-sky: #080e29;
-}
-
-.hero-stage--day::before {
-  background: linear-gradient(#091631a6, #09163185 38%, #09163138 69%, transparent);
-}
-
-.hero-vignette {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--hero-bleed);
-  z-index: 2;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    color-mix(in srgb, var(--bg-page) 46%, transparent) 55%,
-    var(--bg-page) 100%
-  );
+  background: linear-gradient(color-mix(in srgb, var(--nav-ink) var(--nav-strength), transparent) var(--sky-bleed),
+    #09163185 calc(var(--sky-bleed) + 0.38 * (130px + var(--safe-top))),
+    #09163138 calc(var(--sky-bleed) + 0.69 * (130px + var(--safe-top))), transparent);
+  opacity: var(--nav-shade);
+  transition: opacity 0.26s ease-out;
 }
 
 .hero-overlay {
@@ -775,58 +772,43 @@ onBeforeUnmount(() => {
 /* Scroll cue */
 .scroll-cue {
   position: absolute;
-  bottom: calc(14px + var(--hero-bleed));
+  bottom: calc(24px + var(--safe-bottom) + var(--hero-bleed));
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 14px;
-  font-size: var(--fs-meta);
-  font-weight: 500;
-  line-height: 1.3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   color: #f4f7ff;
-  text-shadow: 0 1px 4px #080e1e;
-  border-radius: var(--radius-pill);
-  background: rgba(8, 18, 40, 0.63);
-  opacity: 1;
-  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  opacity: 0.85;
+  transition: opacity 0.2s ease-out;
 }
 
-.scroll-cue--hidden {
+.scroll-cue--hidden:not(:focus-visible) {
   opacity: 0;
-  transform: translate(-50%, 6px);
   pointer-events: none;
 }
 
 .scroll-cue-icon {
   transform: rotate(90deg);
-  animation: scroll-cue-nudge 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  filter: drop-shadow(0 1px 2px #080e1e);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-cue:not(.scroll-cue--hidden) .scroll-cue-icon {
+    animation: scroll-cue-nudge 3.6s ease-in-out infinite;
+  }
 }
 
 @keyframes scroll-cue-nudge {
-  0%,
-  36%,
-  100% {
-    transform: translateY(0) rotate(90deg);
-    opacity: 0.76;
-  }
-  62% {
-    transform: translateY(3.5px) rotate(90deg);
-    opacity: 1;
-  }
+  0%, 65%, 100% { transform: rotate(90deg); }
+  82.5% { transform: translateY(3px) rotate(90deg); }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .scroll-cue:hover {
-    background: rgba(8, 18, 40, 0.76);
-  }
-
-  .scroll-cue:hover .scroll-cue-icon {
-    animation-play-state: paused;
-    transform: translateY(3px) rotate(90deg);
     opacity: 1;
   }
 }
@@ -855,7 +837,7 @@ onBeforeUnmount(() => {
   .hero-stage {
     --hero-bleed: 84px;
     --bay-clearance: clamp(280px, 76vw, 480px);
-    padding: 80px 0 calc(28px + var(--hero-bleed));
+    padding: calc(80px + var(--scene-inset)) 0 calc(28px + var(--safe-bottom) + var(--hero-bleed));
   }
 
   .hero-stage-spacer {
@@ -866,7 +848,7 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
     /* Reserve the bay first. On short screens grow the page, not over the tower. */
     padding-top: var(--bay-clearance);
-    min-height: calc(100svh - 108px);
+    min-height: calc(100svh - 108px - var(--safe-top) - var(--safe-bottom));
     align-content: end;
     gap: 16px;
   }
@@ -887,6 +869,21 @@ onBeforeUnmount(() => {
 
   .scroll-cue {
     display: none;
+  }
+}
+
+/* In portrait Safari the translucent toolbar can cover document content
+   beyond even 100lvh while reporting zero insets. Extend only the scenery,
+   keeping controls in the small viewport and the camera stable on scroll. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 920px) and (orientation: portrait) and (display-mode: browser) {
+    .hero-stage {
+      /* Render extra sky above the scroll origin without moving the tower,
+         controls or the following section. Never double a reported inset. */
+      --sky-bleed: clamp(0px, var(--screen-height, 100svh) - 100svh, 72px - var(--safe-top));
+      /* Bound the extra water in a split-screen or floating iPad window. */
+      --scene-height: clamp(100lvh, var(--screen-height, 100lvh), 100svh + 224px);
+    }
   }
 }
 

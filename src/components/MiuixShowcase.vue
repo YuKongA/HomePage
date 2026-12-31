@@ -191,27 +191,38 @@
 
       <!-- Community Apps -->
       <div class="ecosystem-block">
-        <h3 class="ecosystem-title">{{ copy.ecosystem.title }}</h3>
-        <div class="surface-card ecosystem-card">
-          <div class="ecosystem-grid">
-            <a
-              v-for="app in copy.ecosystem.apps"
-              :key="app.name"
-              :href="app.href"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="eco-row"
-            >
-              <div class="eco-content">
-                <div class="eco-top">
-                  <span class="eco-name">{{ app.name }}</span>
-                  <span class="eco-author">@{{ app.author }}</span>
-                </div>
-                <p class="eco-desc">{{ app.desc }}</p>
-              </div>
-              <MiuixIcon :icon="ChevronForward" weight="medium" :size="15" class="row-chevron" />
-            </a>
-          </div>
+        <div class="ecosystem-head">
+          <h3>{{ copy.ecosystem.title }}</h3>
+          <a
+            class="action-link"
+            href="https://github.com/YuKongA/awesome-miuix#applications"
+            target="_blank"
+            rel="noopener noreferrer"
+            :aria-label="`${copy.ecosystem.more} · Awesome Miuix`"
+          >
+            {{ copy.ecosystem.more }}
+            <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+          </a>
+        </div>
+        <div class="ecosystem-grid">
+          <a
+            v-for="app in copy.ecosystem.apps"
+            :key="app.href"
+            :href="app.href"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="surface-card eco-card"
+          >
+            <img class="eco-icon" :src="`/apps/${app.name}.svg`" alt="" width="48" height="48" />
+            <div class="eco-content">
+              <span class="eco-name">{{ app.name }}</span>
+              <span class="eco-author">@{{ app.author }}</span>
+              <p class="eco-desc">{{ app.desc }}</p>
+            </div>
+            <svg class="eco-link" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 13 13 3M4 3h9v9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </a>
         </div>
       </div>
     </div>
@@ -698,83 +709,102 @@ const renderedSymbols = computed(() => {
 
 /* Community Apps Block */
 .ecosystem-block {
-  margin-top: 32px;
+  margin-top: 24px;
 }
 
-.ecosystem-title {
-  margin-bottom: 14px;
-  font-size: var(--fs-title);
-  font-weight: 650;
-  line-height: 1.3;
-  color: var(--text-primary);
+.ecosystem-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -9px -6px 7px 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
-.ecosystem-card {
-  overflow: hidden;
+.ecosystem-head h3 {
+  font: inherit;
+}
+
+.ecosystem-head .action-link {
+  min-height: 32px;
+  font-size: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ecosystem-head .action-link:hover {
+    color: var(--accent);
+    background: none;
+  }
 }
 
 .ecosystem-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.eco-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--border-subtle);
-  transition: background-color 0.18s ease;
+.eco-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 16px;
+  padding: 20px;
 }
 
-.eco-row:nth-child(odd) {
-  border-right: 1px solid var(--border-subtle);
-}
-
-.eco-row:nth-last-child(-n + 2) {
-  border-bottom: 0;
-}
-
-.eco-row:hover {
-  background: var(--surface-subtle);
-}
-
-.eco-row:hover .row-chevron {
-  color: var(--text-primary);
-  transform: translateX(2px);
+.eco-icon {
+  border-radius: 25%;
+  outline: 1px solid var(--border-subtle);
+  outline-offset: -1px;
 }
 
 .eco-content {
-  min-width: 0;
-}
-
-.eco-top {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 
 .eco-name {
-  font-size: var(--fs-body);
+  display: block;
+  font-size: 1rem;
   font-weight: 600;
-  color: var(--text-primary);
+  line-height: 1.4;
 }
 
 .eco-author {
   font-size: var(--fs-meta);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .eco-desc {
-  margin-top: 3px;
-  font-size: var(--fs-meta);
+  margin-top: 8px;
+  font-size: 0.875rem;
   color: var(--text-secondary);
   line-height: 1.5;
 }
 
+.eco-link {
+  grid-area: 1 / 2;
+  color: var(--text-secondary);
+  transition: transform 0.18s ease-out;
+}
+
+@media (hover: hover) {
+  .eco-card:hover {
+    background-color: color-mix(in srgb, var(--surface-card) 95%, var(--text-primary));
+  }
+
+  .eco-card:hover .eco-link {
+    transform: translate(2px, -2px);
+  }
+}
+
 @media (max-width: 960px) {
+  .ecosystem-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .bento-hero,
   .bento-dynamic,
   .bento-corners,
@@ -792,12 +822,19 @@ const renderedSymbols = computed(() => {
     grid-template-columns: 1fr;
   }
 
-  .eco-row:nth-child(odd) {
-    border-right: 0;
+  .eco-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    gap: 12px;
+    padding: 16px;
   }
 
-  .eco-row:nth-last-child(2) {
-    border-bottom: 1px solid var(--border-subtle);
+  .eco-content, .eco-link {
+    grid-area: auto;
+  }
+
+  .eco-desc {
+    margin-top: 4px;
   }
 }
 </style>

@@ -1,0 +1,8 @@
+<!-- KernelSU launcher artwork, GPL-3.0, see LICENSE. Converted from Android XML to SVG, 2026-12-31.
+https://github.com/tiann/KernelSU/tree/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/res -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="133.333 133.333 533.334 533.334">
+  <rect width="800" height="800" fill="#fff"/>
+  <path fill="none" stroke="#1E110D" stroke-width="18" d="M 259 259 H 541 V 541 H 259 V 259 Z"/>
+  <path fill="#1E110D" d="M 257 257 H 407 V 407 H 257 V 257 Z"/>
+  <path fill="#1E110D" d="M 393 393 H 543 V 543 H 393 V 393 Z"/>
+</svg>

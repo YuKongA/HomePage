@@ -57,7 +57,8 @@ export const content = {
         weightLabel: '字重',
       },
       ecosystem: {
-        title: '社区应用',
+        title: '使用 Miuix 构建的应用',
+        more: '查看更多',
         apps: [
           {
             name: 'KernelSU',
@@ -68,19 +69,19 @@ export const content = {
           {
             name: 'InstallerX-Revived',
             author: 'wxxsfxyzm',
-            desc: '更具表现力的 Android 应用安装器',
+            desc: 'Android 应用安装器',
             href: 'https://github.com/wxxsfxyzm/InstallerX-Revived',
           },
           {
             name: 'Melox',
             author: 'Inefy-03',
-            desc: '觅律，基于 Miuix 的 Android 本地音乐播放器',
+            desc: '觅律，一款本地音乐播放器',
             href: 'https://github.com/Inefy-03/Melox',
           },
           {
             name: 'Eta',
             author: 'Mangi-11',
-            desc: '拥有系统级访问权限的 Android AI Agent',
+            desc: '拥有系统级访问权限的 AI Agent',
             href: 'https://github.com/Mangi-11/Eta',
           },
         ],
@@ -258,7 +259,8 @@ export const content = {
         weightLabel: 'Weight',
       },
       ecosystem: {
-        title: 'Community Apps',
+        title: 'Built with Miuix',
+        more: 'View more',
         apps: [
           {
             name: 'KernelSU',
@@ -269,19 +271,19 @@ export const content = {
           {
             name: 'InstallerX-Revived',
             author: 'wxxsfxyzm',
-            desc: 'More expressive InstallerX for Android',
+            desc: 'An expressive Android app installer',
             href: 'https://github.com/wxxsfxyzm/InstallerX-Revived',
           },
           {
             name: 'Melox',
             author: 'Inefy-03',
-            desc: 'A local Android music player built with Miuix',
+            desc: 'A local music player for Android',
             href: 'https://github.com/Inefy-03/Melox',
           },
           {
             name: 'Eta',
             author: 'Mangi-11',
-            desc: 'System-level Android AI Agent with direct OS access',
+            desc: 'An Android AI agent with system access',
             href: 'https://github.com/Mangi-11/Eta',
           },
         ],

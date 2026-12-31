@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
 import {
   Fn, If, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
-  clamp, dot, exp, float, floor, fract, length, max, mix, modelWorldMatrix,
-  normalize, positionLocal, sin, smoothstep, texture, varying, vec2, vec3, vec4,
+  clamp, cos, dot, exp, float, floor, fract, length, max, mix, modelWorldMatrix,
+  normalize, positionLocal, pow, sin, smoothstep, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl'
 import { createShadowAt } from './atmosphere.js'
 import { lampColors } from './lights.js'
@@ -13,10 +13,11 @@ export function createWater(uniforms, reflection) {
   const {
     time, day, night, dawn, sunPos, moonPos, mist,
     sunVis, moonVis, sunRadius, moonRadius, tenderPose,
+    lantern, bearing, light,
     pierLamp, lampOffset, guide, shadowDepth, lightMatrix, shadowTexel,
     pierVisibility, coastMap,
   } = uniforms
-  const { amber } = lampColors
+  const { amber, warmWhite } = lampColors
   const shadowAt = createShadowAt(shadowDepth, lightMatrix, shadowTexel)
   const shoreWeight = createShoreWeight(coastMap)
   const { waterLights } = createPierVisibilitySamplers(pierVisibility)
@@ -88,7 +89,7 @@ export function createWater(uniforms, reflection) {
     const heading = ray.x.div(depth)
     const distanceToSun = abs(heading.add(sunPos.x.div(sunPos.z)))
     const elevation = ray.y.negate().div(length(ray))
-    const shade = shadowAt(vWorld, vec3(0.0, 1.0, 0.0))
+    const shade = shadowAt(vWorld, vec3(0.0, 1.0, 0.0)).toVar()
     const far = smoothstep(9.0, 39.0, depth)
     const shallow = smoothstep(5.0, 15.0, depth)
     const p = vWorld.xz
@@ -114,6 +115,18 @@ export function createWater(uniforms, reflection) {
     deep = mix(deep, vec3(0.074, 0.273, 0.474), day)
     deep = deep.add(dawn.mul(vec3(0.038, 0.083, 0.092)))
     deep = deep.add(bank.mul(mix(vec3(0.014, 0.058, 0.065), vec3(0.005, 0.148, 0.086), day)))
+    // Subtle translucent coastal caustics in shallow bank areas (BSL-shader style clarity, preserves palette).
+    const caustUV = p.mul(2.1).add(vec2(swell.mul(0.22), time.mul(0.32)))
+    const caust = pow(
+      clamp(float(1.0).sub(abs(sin(caustUV.x.add(cos(caustUV.y.mul(1.25).sub(time.mul(0.45))).mul(0.7))))), 0.0, 1.0),
+      3.5,
+    )
+    const shallowCaust = smoothstep(0.22, 0.85, bank).mul(float(1.0).sub(far.mul(0.8))).mul(float(1.0).sub(shade))
+    deep = deep.add(
+      mix(vec3(0.024, 0.068, 0.088), vec3(0.045, 0.14, 0.13), day)
+        .mul(caust).mul(shallowCaust).mul(float(0.45).add(day.mul(0.55)).sub(night.mul(0.35))),
+    )
+
     const haze = mist.mul(vec3(0.85, 0.9, 0.97)).mul(float(1.0).sub(night.mul(0.18)))
     const dusk = float(1.0).sub(day).sub(night)
     const glow = exp(distanceToSun.mul(-6.0)).mul(dusk.sub(dawn.mul(0.46))).mul(sunVis)
@@ -124,10 +137,11 @@ export function createWater(uniforms, reflection) {
       .mul(float(1.0).sub(shade.mul(float(0.13).add(day.mul(0.14)))))
       .toVar()
 
-    // Empty reflection pixels carry zero alpha. The reflected land masks
-    // the warm sky path, while the short blue ripples cross both surfaces.
+    // Empty reflection pixels carry zero alpha. Gentle grazing Fresnel deepens horizon
+    // reflections while keeping near-shore pier & boat reflections faithful to baseline.
+    const fresnel = clamp(float(0.80).add(float(0.20).mul(pow(float(1.0).sub(clamp(elevation, 0.0, 1.0)), 2.4))), 0.80, 1.0)
     const tint = mix(vec3(0.52, 0.61, 0.76), vec3(0.83, 0.83, 0.91), far)
-    const mirror = float(0.87).sub(wave.mul(0.31)).mul(float(1.0).sub(smoothstep(32.0, 68.0, depth).mul(0.45)))
+    const mirror = float(0.89).sub(wave.mul(0.30)).mul(fresnel).mul(float(1.0).sub(smoothstep(32.0, 68.0, depth).mul(0.45)))
     c.assign(c.mul(float(1.0).sub(reflected.a.mul(mirror))).add(reflected.rgb.mul(tint).mul(mirror)))
 
     const crest = smoothstep(0.78, 0.87, a.x.mul(0.5).add(a.y.mul(0.25)).add(b.x.mul(0.25)))
@@ -147,6 +161,20 @@ export function createWater(uniforms, reflection) {
       paths.addAssign(vec3(0.505, 0.59, 0.69).mul(moonVis).mul(glitter(moonPos, moonRadius, heading, elevation, far, crossSlope, facet, sparkle)))
     })
     c.addAssign(paths.mul(float(1.0).sub(reflected.a.mul(0.89))).mul(float(1.0).sub(shade)))
+
+    // Subtle twinkling wave-facet glints only where the rotating lighthouse beam sweeps across ripples
+    // (never a flat solid wedge across the water!).
+    If(light.greaterThan(0.001), () => {
+      const fromLantern = p.sub(lantern.xz)
+      const rBeam = length(fromLantern)
+      const dirXZ = fromLantern.div(max(rBeam, 0.001))
+      const cone = smoothstep(0.955, 0.998, dot(dirXZ, bearing))
+      const rangeFade = smoothstep(2.2, 6.0, rBeam).mul(float(1.0).sub(smoothstep(10.0, 26.0, rBeam)))
+      const waveGlint = smoothstep(0.56, 0.88, facet).mul(0.55).add(sparkle.mul(0.65))
+      const sweepAmt = cone.mul(rangeFade).mul(waveGlint).mul(float(1.0).sub(reflected.a.mul(0.85)))
+        .mul(light).mul(float(1.0).sub(day.mul(0.90)).add(night.mul(0.32)))
+      c.addAssign(mix(amber, warmWhite, sparkle.mul(0.45)).mul(sweepAmt).mul(0.34))
+    })
 
     If(
       guide.greaterThan(0.0)
@@ -176,6 +204,12 @@ export function createWater(uniforms, reflection) {
         c.addAssign(amber.mul(guide).mul(facets).mul(gleam))
       },
     )
+
+    // Delicate breathing shoreline foam accent where voxel rocks meet the bay.
+    const lap = sin(bank.mul(16.0).sub(time.mul(1.8)).add(chop.mul(2.4))).mul(0.5).add(0.5)
+    const shoreFoam = smoothstep(0.84, 0.97, bank).mul(smoothstep(0.32, 0.88, lap.mul(0.75).add(crest.mul(0.45)))).mul(float(1.0).sub(far.mul(0.8)))
+    const foamCol = mix(mix(vec3(0.72, 0.66, 0.74), vec3(0.36, 0.48, 0.68), night), vec3(0.88, 0.95, 0.99), day)
+    c.assign(mix(c, foamCol, shoreFoam.mul(float(0.28).sub(night.mul(0.08)))))
 
     c.mulAssign(float(1.0).sub(hullContact(p)))
     c.assign(mix(c, haze.add(glow.mul(vec3(0.32, 0.14, 0.06))), smoothstep(41.0, 85.0, depth).mul(0.72)))

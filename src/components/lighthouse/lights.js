@@ -65,19 +65,46 @@ const mullion = Fn(([direction, penumbra]) => {
 // The beam axis rotates in world XZ. Its perpendicular cross-section faces
 // the eye so the cone never flips or disappears when crossing a side view.
 export function createBeamHelpers(uniforms) {
-  const { lantern: uLantern, bearing } = uniforms
+  const { lantern: uLantern, bearing, time } = uniforms
   const beamAxis = () => vec3(bearing.x, 0.0, bearing.y)
   const beamWidth = () => normalize(cross(cameraPosition.sub(uLantern), beamAxis()))
   const beamAt = Fn(([p]) => {
-    const radius = float(0.135).add(p.x.mul(0.135))
+    const radius = float(0.14).add(p.x.mul(0.145))
     const d = abs(p.y).div(radius)
-    const cone = float(0.73).mul(float(1.0).sub(smoothstep(0.37, 1.0, d))).add(float(0.27).mul(exp(d.mul(d).mul(-5.0))))
+    const cone = float(0.70).mul(float(1.0).sub(smoothstep(0.32, 1.0, d))).add(float(0.30).mul(exp(d.mul(d).mul(-5.6))))
+    // Subtle drifting sea-air mist variation inside the volumetric light shaft
+    const mist = float(0.92).add(float(0.08).mul(sin(p.x.mul(0.9).sub(time.mul(0.55)).add(p.y.mul(1.8)))))
     const alignment = abs(dot(normalize(cameraPosition.sub(uLantern)), beamAxis()))
-    const side = float(1.0).sub(float(0.8).mul(smoothstep(0.78, 0.995, alignment)))
-    const frame = float(1.0).sub(float(0.56).mul(mullion(bearing, float(0.075))).mul(smoothstep(0.68, 0.81, p.x)))
-    return side.mul(frame).mul(cone).mul(smoothstep(0.22, 0.84, p.x)).mul(float(1.0).sub(smoothstep(1.2, 9.6, p.x)))
+    const side = float(1.0).sub(float(0.78).mul(smoothstep(0.78, 0.995, alignment)))
+    const frame = float(1.0).sub(float(0.54).mul(mullion(bearing, float(0.075))).mul(smoothstep(0.68, 0.81, p.x)))
+    return side.mul(frame).mul(cone).mul(mist).mul(smoothstep(0.22, 0.86, p.x)).mul(float(1.0).sub(smoothstep(2.0, 14.5, p.x)))
   })
   return { beamAxis, beamWidth, beamAt }
+}
+
+// Subtle warm grazing sweep across nearby headland rocks, trees & pier as the lantern rotates.
+export function createBeamSweep(uniforms) {
+  const { lantern: uLantern, bearing, light, day, night } = uniforms
+  const { amber, warmWhite } = lampColors
+  return Fn(([world, normal]) => {
+    const sweep = vec3(0.0).toVar()
+    If(light.greaterThan(0.001), () => {
+      const toSurface = world.sub(uLantern)
+      const distXZ = length(toSurface.xz)
+      If(distXZ.greaterThan(1.4).and(distXZ.lessThan(22.0)), () => {
+        const dirXZ = toSurface.xz.div(distXZ)
+        const align = smoothstep(0.92, 0.996, dot(dirXZ, bearing))
+        const toLight = normalize(toSurface.negate())
+        const facing = max(dot(normal, toLight), 0.0)
+        const elev = toSurface.y.div(distXZ)
+        const vertical = smoothstep(-0.62, -0.04, elev).mul(float(1.0).sub(smoothstep(0.16, 0.48, elev)))
+        const atten = exp(distXZ.mul(-0.11)).mul(smoothstep(1.4, 3.2, distXZ))
+        const strength = align.mul(facing).mul(vertical).mul(atten).mul(light).mul(float(1.0).sub(day.mul(0.88)).add(night.mul(0.35)))
+        sweep.assign(mix(amber, warmWhite, 0.32).mul(strength).mul(0.18))
+      })
+    })
+    return sweep
+  })
 }
 
 // Project the filament through the Fresnel lens, not onto the outer glazing.
@@ -279,7 +306,7 @@ export function createLightEffects(uniforms) {
   const anchorAttr = attribute('anchor', 'vec3')
   const effectAttr = attribute('effect', 'vec3')
   const isBeam = effectAttr.z.equal(0.0)
-  const deltaExpr = select(isBeam, vec2(positionLocal.x.add(1.0).mul(4.8), positionLocal.y.mul(1.9)), positionLocal.xy)
+  const deltaExpr = select(isBeam, vec2(positionLocal.x.add(1.0).mul(7.3), positionLocal.y.mul(2.8)), positionLocal.xy)
   const vDelta = varying(deltaExpr, 'vEffectDelta')
   const vSource = varying(effectAttr.z, 'vEffectSource').setInterpolation('flat')
 
@@ -311,13 +338,13 @@ export function createLightEffects(uniforms) {
       const glow = float(0.58).mul(exp(d2.mul(-5.0))).add(float(0.42).mul(exp(d2.mul(-26.0)))).mul(float(1.0).sub(smoothstep(0.6, 1.0, d2)))
       If(vSource.equal(1.0), () => {
         const pass = smoothstep(0.88, 1.0, dot(normalize(cameraPosition.xz.sub(uLantern.xz)), bearing))
-        color.assign(mix(amber, warmWhite, exp(d2.mul(-23.0))).mul(float(0.51).add(pass.mul(0.16))).mul(glow))
+        color.assign(mix(amber, warmWhite, exp(d2.mul(-23.0))).mul(float(0.53).add(pass.mul(0.18))).mul(glow))
       }).ElseIf(vSource.equal(2.0), () => {
-        color.assign(amber.mul(0.42).mul(guide).mul(glow))
+        color.assign(amber.mul(0.44).mul(guide).mul(glow))
       }).ElseIf(vSource.equal(5.0), () => {
-        color.assign(signalGold.mul(0.27).mul(marker).mul(glow))
+        color.assign(signalGold.mul(0.28).mul(marker).mul(glow))
       }).Else(() => {
-        color.assign(roomGold.mul(select(vSource.equal(3.0), float(0.17), float(0.14))).mul(indoor).mul(glow))
+        color.assign(roomGold.mul(select(vSource.equal(3.0), float(0.18), float(0.15))).mul(indoor).mul(glow))
       })
     })
     If(vSource.lessThanEqual(1.0), () => {

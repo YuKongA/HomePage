@@ -32,7 +32,7 @@ export function createSky(uniforms, skyAtlas) {
       const t = dot(lantern.sub(cameraPosition), normal).div(denom)
       const delta = cameraPosition.add(ray.mul(t)).sub(lantern)
       const along = dot(delta, beamAxis())
-      If(t.greaterThan(0.0).and(along.greaterThan(0.0)).and(along.lessThan(9.6)), () => {
+      If(t.greaterThan(0.0).and(along.greaterThan(0.0)).and(along.lessThan(14.5)), () => {
         mask.assign(beamAt(vec2(along, dot(delta, width))))
       })
     })
@@ -143,12 +143,13 @@ export function createSky(uniforms, skyAtlas) {
     c.addAssign(vec3(0.038, 0.014, 0.004).mul(dusk).mul(exp(abs(p.y.sub(sunPos.y)).mul(-18.0))).mul(sunHalo))
     c.addAssign(vec3(0.013, -0.003, 0.012).mul(sin(p.x.mul(4.0).add(h.mul(3.0)))).mul(smoothstep(0.1, 0.31, h)))
 
-    const high = bank(p, float(0.0), float(510.0), float(0.081))
-    const mid = bank(p, float(1.0), float(276.0), float(0.148))
-    const lowBank = bank(p, float(2.0), float(152.0), float(0.234))
-    const starGrid = p.mul(96.0)
-    // Compute derivatives in uniform control flow for WGSL uniformity.
-    const starPx = fwidth(starGrid)
+    // Compute cloud layers & star derivatives in uniform control flow (.toVar() prevents TSL
+    // from inlining fwidth() into non-uniform If branches, which breaks quad derivatives on Vulkan/Linux).
+    const high = bank(p, float(0.0), float(510.0), float(0.081)).toVar()
+    const mid = bank(p, float(1.0), float(276.0), float(0.148)).toVar()
+    const lowBank = bank(p, float(2.0), float(152.0), float(0.234)).toVar()
+    const starGrid = p.mul(96.0).toVar()
+    const starPx = max(fwidth(starGrid), vec2(1e-4)).toVar()
 
     const clearSun = mix(float(1.0), smoothstep(sunRadius.add(0.004), sunRadius.add(0.097), sunAngle), sunVis)
     const clearMoon = mix(float(1.0), smoothstep(moonRadius.add(0.004), moonRadius.add(0.097), moonAngle), moonVis)

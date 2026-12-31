@@ -186,9 +186,10 @@ export function createShadows() {
     shadowTexel: uniform(new THREE.Vector2(1 / resolution, 1 / resolution)),
   }
   const renderedDirection = new THREE.Vector3()
+  let dirty = true
   function render(renderer, scene, direction) {
-    // Even a small angular step moves a long shadow by several pixels.
-    if (renderedDirection.equals(direction)) return
+    // Sub-pixel angular deadband (~0.11°) keeps 24h-cycle shadows silky smooth while skipping float jitter.
+    if (!dirty && renderedDirection.dot(direction) > 0.999998) return
     light.position.copy(focus).addScaledVector(direction, 43)
     light.lookAt(focus)
     scene.overrideMaterial = depth
@@ -199,6 +200,7 @@ export function createShadows() {
     const bias = light.coordinateSystem === THREE.WebGPUCoordinateSystem ? shadowBiasWebGPU : shadowBiasWebGL
     matrix.multiplyMatrices(bias, projScreen)
     renderedDirection.copy(direction)
+    dirty = false
   }
   return {
     uniforms, render,
@@ -206,9 +208,9 @@ export function createShadows() {
       if (target.width === size) return
       target.setSize(size, size)
       uniforms.shadowTexel.value.set(1 / size, 1 / size)
-      renderedDirection.set(0, 0, 0)
+      dirty = true
     },
-    invalidate() { renderedDirection.set(0, 0, 0) },
+    invalidate() { dirty = true },
     dispose() { depth.dispose(); target.dispose() },
   }
 }
@@ -220,11 +222,11 @@ export function createShadowAt(shadowDepth, lightMatrix, shadowTexel) {
     const fade = float(1.0).sub(smoothstep(0.45, 0.49, max(edge.x, edge.y)))
     const inRange = fade.greaterThan(0.0).and(q.z.greaterThan(0.0)).and(q.z.lessThan(1.0))
     const compareZ = clamp(q.z.sub(0.00052), 0.0, 1.0)
-    // Sample in uniform control flow for WGSL uniformity, then mask out-of-frustum pixels.
-    const s0 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.65, -0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
-    const s1 = texture(shadowDepth, clamp(q.xy.add(vec2(0.65, -0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
-    const s2 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.65, 0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
-    const s3 = texture(shadowDepth, clamp(q.xy.add(vec2(0.65, 0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    // Rotated 4-tap Poisson disk in uniform control flow for softer penumbrae & WGSL uniformity.
+    const s0 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.82, -0.34).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    const s1 = texture(shadowDepth, clamp(q.xy.add(vec2(0.34, -0.82).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    const s2 = texture(shadowDepth, clamp(q.xy.add(vec2(0.82, 0.34).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    const s3 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.34, 0.82).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
     const visibility = s0.add(s1).add(s2).add(s3).mul(0.25)
     return select(inRange, float(1.0).sub(visibility).mul(fade), float(0.0))
   })

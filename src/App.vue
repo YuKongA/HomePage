@@ -461,8 +461,8 @@ onBeforeUnmount(() => {
 .hero-identity {
   padding: var(--panel-padding);
   border-radius: var(--panel-radius);
-  background: rgba(18, 26, 46, 0.56);
-  backdrop-filter: blur(28px) saturate(155%);
+  background: rgba(18, 26, 46, 0.58);
+  backdrop-filter: blur(16px) saturate(145%);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #f6f8ff;
   transform-origin: 50% calc(var(--panel-gap) / -2);
@@ -472,6 +472,11 @@ onBeforeUnmount(() => {
     background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     border-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.stacked .hero-identity,
+.stacked :deep(.hud-card) {
+  backdrop-filter: blur(12px) saturate(140%);
 }
 
 .hero-stage--day .hero-identity {

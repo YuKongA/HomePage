@@ -298,8 +298,8 @@ const onTimeInput = (val) => {
   overflow: hidden;
   border-radius: var(--panel-radius);
   padding: var(--panel-padding);
-  background: rgba(18, 26, 46, 0.56);
-  backdrop-filter: blur(28px) saturate(155%);
+  background: rgba(18, 26, 46, 0.58);
+  backdrop-filter: blur(16px) saturate(145%);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #f6f8ff;
   transform-origin: 50% calc(100% + var(--panel-gap) / 2);

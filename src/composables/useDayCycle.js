@@ -1,5 +1,4 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { setThemeMode } from 'miuix-vue'
 import { isLightHour, sampleDayTheme, sampleSkyStyle } from '../data/dayTheme.js'
 
 export const DEFAULT_BRIGHTNESS = 82
@@ -24,6 +23,7 @@ export function useDayCycle(onVisibilitySync) {
     return h < 7 ? 'dawn' : 'dusk'
   })
 
+  const isDark = computed(() => atmosphere.value !== 'day')
   const lighthouseLit = ref(!isLightHour(initialHour))
   const lighthouseBrightness = ref(DEFAULT_BRIGHTNESS)
   const accentColor = ref(sampleDayTheme(initialHour).accent)
@@ -52,7 +52,6 @@ export function useDayCycle(onVisibilitySync) {
 
     if (lastTheme?.isLight !== theme.isLight) {
       const crossedBoundary = !!lastTheme
-      setThemeMode(theme.isLight ? 'light' : 'dark')
       rootEl.classList.toggle('m-theme-dark', !theme.isLight)
       if (crossedBoundary) {
         lighthouseLit.value = !theme.isLight
@@ -165,6 +164,7 @@ export function useDayCycle(onVisibilitySync) {
     sceneHour,
     skyStyle,
     atmosphere,
+    isDark,
     isCycling,
     isLiveTime,
     lighthouseLit,

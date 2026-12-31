@@ -1,5 +1,5 @@
 <template>
-  <section id="projects" class="section-block">
+  <section id="projects" class="section-block section-deferred">
     <div class="container">
       <header class="section-head">
         <h2 class="section-title">{{ copy.title }}</h2>
@@ -15,7 +15,7 @@
           <div v-if="item.featured" class="project-preview" aria-hidden="true">
             <IconPickerPreview v-if="item.id === 'hq-icon'" />
             <div v-else-if="item.id === 'updater-kmp'" class="update-preview">
-              <img class="app-icon" :src="item.icon" width="44" height="44" alt="" />
+              <img class="app-icon" :src="item.icon" width="44" height="44" loading="lazy" decoding="async" alt="" />
               <div>
                 <strong>HyperOS 4.0</strong>
                 <span class="update-progress"></span>
@@ -30,12 +30,12 @@
                   <circle cx="48" cy="86" r="4" /><circle cx="192" cy="86" r="4" />
                 </g>
               </svg>
-              <img class="app-icon" :src="item.icon" width="64" height="64" alt="" />
+              <img class="app-icon" :src="item.icon" width="64" height="64" loading="lazy" decoding="async" alt="" />
             </div>
           </div>
 
           <div class="project-top">
-            <img v-if="!item.featured || item.id === 'mishka'" class="app-icon" :src="item.icon" width="42" height="42" alt="" />
+            <img v-if="!item.featured || item.id === 'mishka'" class="app-icon" :src="item.icon" width="42" height="42" loading="lazy" decoding="async" alt="" />
             <div class="project-identity">
               <h3>
                 <a

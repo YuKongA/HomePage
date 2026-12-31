@@ -1,6 +1,5 @@
 <template>
-  <section id="miuix" class="section-block">
-    <div class="container">
+  <div class="container">
       <header class="section-head">
         <h2 class="section-title">{{ copy.title }}</h2>
       </header>
@@ -14,6 +13,7 @@
               alt="Miuix"
               width="48"
               height="48"
+              loading="lazy"
               decoding="async"
               class="miuix-logo"
             />
@@ -213,7 +213,7 @@
             rel="noopener noreferrer"
             class="surface-card surface-link eco-card"
           >
-            <img class="app-icon" :src="`/apps/${app.name}.svg`" alt="" width="48" height="48" />
+            <img class="app-icon" :src="`/apps/${app.name}.svg`" alt="" width="48" height="48" loading="lazy" decoding="async" />
             <div class="eco-content">
               <span class="eco-name">{{ app.name }}</span>
               <span class="eco-author">@{{ app.author }}</span>
@@ -223,13 +223,13 @@
           </a>
         </div>
       </div>
-    </div>
-  </section>
+  </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { MiuixIcon, MiuixSlider } from 'miuix-vue'
+import { computed, ref, watch } from 'vue'
+import 'miuix-vue/style.css'
+import { MiuixIcon, MiuixSlider, setThemeMode } from 'miuix-vue'
 import { useSpring } from '../composables/useSpring.js'
 import { buildInterpolatedPath, normalizeIconPath, smoothQuarterPath } from '../utils/variableSymbols.js'
 import SpringSwitch from './SpringSwitch.vue'
@@ -247,10 +247,13 @@ import {
 import ExternalArrow from './ExternalArrow.vue'
 import StarCount from './StarCount.vue'
 
-defineProps({
+const props = defineProps({
   copy: { type: Object, required: true },
   accent: { type: String, required: true },
+  isDark: { type: Boolean, default: true },
 })
+
+watch(() => props.isDark, (dark) => setThemeMode(dark ? 'dark' : 'light'), { immediate: true })
 
 const emit = defineEmits(['update:accent'])
 
@@ -329,13 +332,23 @@ const rawSymbols = [
   { name: 'NotesFill', icon: NotesFill },
 ]
 
-const parsedSymbols = rawSymbols.map(({ name, icon }) => {
-  const masters = weightStops.map((s) => {
+const symbolMasters = rawSymbols.map(({ name, icon }) => ({
+  name,
+  cmds: null,
+  masters: weightStops.map((s) => {
     const g = icon[s.key]
-    return { vw: g.vw, vh: g.vh, ...normalizeIconPath(g.d) }
-  })
-  return { name, cmds: masters[0].cmds, masters }
-})
+    return { vw: g.vw, vh: g.vh, d: g.d, nums: null }
+  }),
+}))
+
+const ensureParsed = (sym) => {
+  if (sym.cmds) return
+  for (const m of sym.masters) {
+    const parsed = normalizeIconPath(m.d)
+    if (!sym.cmds) sym.cmds = parsed.cmds
+    m.nums = parsed.nums
+  }
+}
 
 const renderedSymbols = computed(() => {
   const w = animatedWeight.value
@@ -350,7 +363,17 @@ const renderedSymbols = computed(() => {
   if (t < 0) t *= 0.48
   else if (t > 1) t = 1 + (t - 1) * 0.72
 
-  return parsedSymbols.map((sym) => {
+  // Fast path: exact master stops need zero path parsing or string interpolation
+  if (t === 0 || t === 1) {
+    const idx = t === 0 ? seg : seg + 1
+    return symbolMasters.map((sym) => {
+      const m = sym.masters[idx]
+      return { name: sym.name, vw: m.vw, vh: m.vh, d: m.d }
+    })
+  }
+
+  return symbolMasters.map((sym) => {
+    ensureParsed(sym)
     const m0 = sym.masters[seg]
     const m1 = sym.masters[seg + 1]
     return {

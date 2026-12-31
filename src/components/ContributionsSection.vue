@@ -1,5 +1,5 @@
 <template>
-  <section id="contributions" class="section-block">
+  <section id="contributions" class="section-block section-deferred">
     <div class="container">
       <header class="section-head contrib-head">
         <h2 class="section-title">{{ copy.title }}</h2>
@@ -11,7 +11,7 @@
           :aria-label="copy.moreLabel"
         >
           {{ copy.more }}
-          <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+          <AppIcon :icon="ChevronForward" weight="medium" :size="14" />
         </a>
       </header>
 
@@ -24,7 +24,7 @@
           rel="noopener noreferrer"
           class="surface-link contrib-row"
         >
-          <img class="app-icon" :src="item.icon" width="48" height="48" alt="" />
+          <img class="app-icon" :src="item.icon" width="48" height="48" loading="lazy" decoding="async" alt="" />
           <div class="contrib-title">
             <h3>{{ item.name }}</h3>
             <span>{{ item.role }}</span>
@@ -42,8 +42,8 @@
 </template>
 
 <script setup>
-import { MiuixIcon } from 'miuix-vue'
-import { ChevronForward } from 'miuix-vue/icons'
+import { ChevronForward } from '../data/uiIcons.js'
+import AppIcon from './AppIcon.vue'
 import ExternalArrow from './ExternalArrow.vue'
 
 defineProps({ copy: { type: Object, required: true } })

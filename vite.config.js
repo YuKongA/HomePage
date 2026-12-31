@@ -17,7 +17,6 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ },
-            { name: 'miuix', test: /[\\/]node_modules[\\/](miuix-vue|motion-v)[\\/]/ },
           ],
         },
       },

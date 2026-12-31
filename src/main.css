@@ -62,6 +62,14 @@
   --fs-meta: 0.8125rem;
 
   /* Light theme tokens (active in Daylight atmosphere) */
+  --m-color-primary: #3482ff;
+  --m-color-on-primary: #fff;
+  --m-color-secondary: #e6e6e6;
+  --m-color-on-secondary: #fff;
+  --m-color-disabled-primary: #c2d9ff;
+  --m-color-disabled-on-primary: #f3f8ff;
+  --m-color-disabled-secondary: #f0f0f0;
+  --m-color-disabled-on-secondary: #fcfcfc;
   --bg-page: #ebeff6;
   --surface-card: #ffffff;
   --surface-subtle: rgba(16, 28, 52, 0.05);
@@ -79,6 +87,14 @@
 }
 
 html.m-theme-dark {
+  --m-color-primary: #277af7;
+  --m-color-on-primary: #fff;
+  --m-color-secondary: #505050;
+  --m-color-on-secondary: #fff;
+  --m-color-disabled-primary: #253e64;
+  --m-color-disabled-on-primary: #677993;
+  --m-color-disabled-secondary: #3f3f3f;
+  --m-color-disabled-on-secondary: #797979;
   --bg-page: #0c1222;
   --surface-card: #131c31;
   --surface-subtle: rgba(255, 255, 255, 0.055);
@@ -169,6 +185,11 @@ img {
 .section-block {
   padding: clamp(32px, 4vw, 46px) 0;
   scroll-margin-top: 40px;
+}
+
+.section-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
 }
 
 .section-head {
@@ -364,12 +385,31 @@ html.is-keyboard-nav [role='slider']:focus-visible {
   outline-offset: 2px;
 }
 
+/* Critical minimal icon & switch base rules (full miuix-vue/style.css loads with MiuixShowcase) */
+.m-icon {
+  color: currentColor;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  display: inline-flex;
+}
+
+.m-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.m-icon:not(.m-icon--no-tint) svg {
+  fill: currentColor;
+}
+
 .m-slider {
   --m-color-slider-key-point-foreground: color-mix(in srgb, var(--accent) 55%, white);
 }
 
 /* Paint the disc inside a full-height end cap to keep both on the same pixel grid. */
-.hud-slider, .m-slider--horizontal {
+.hud-slider, .m-slider.m-slider--horizontal {
   --track-height: 28px;
   --thumb-inset: 0.14;
   height: var(--track-height);
@@ -404,8 +444,27 @@ html.is-keyboard-nav [role='slider']:focus-visible {
 
 /* Share the slider's live accent instead of animating a second colour snapshot. */
 .m-switch {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 9999px;
+  outline: none;
+  width: 49px;
+  height: 28px;
+  display: inline-block;
+  position: relative;
   background-color: var(--m-color-secondary) !important;
   transition: background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.m-switch:focus-visible {
+  box-shadow: 0 0 0 2px var(--m-color-primary);
+}
+
+.m-switch--disabled {
+  cursor: not-allowed;
 }
 
 .m-switch::before {
@@ -434,6 +493,28 @@ html.is-keyboard-nav [role='slider']:focus-visible {
 
 .m-switch__thumb {
   z-index: 1;
+  background: var(--m-color-on-primary);
+  transform-origin: 50%;
+  pointer-events: none;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  transition: background-color 0.1s linear;
+  position: absolute;
+  top: 4px;
+  left: 4px;
+}
+
+.m-switch:not(.m-switch--checked) .m-switch__thumb {
+  background: var(--m-color-on-secondary);
+}
+
+.m-switch.m-switch--disabled.m-switch--checked .m-switch__thumb {
+  background: var(--m-color-disabled-on-primary);
+}
+
+.m-switch.m-switch--disabled:not(.m-switch--checked) .m-switch__thumb {
+  background: var(--m-color-disabled-on-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {

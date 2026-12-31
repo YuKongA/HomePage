@@ -60,7 +60,7 @@
                 :class="atmosphere === 'day' ? 'action-link--on-light' : 'action-link--on-dark'"
               >
                 <span>{{ copy.hero.ctaGithub }}</span>
-                <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+                <AppIcon :icon="ChevronForward" weight="medium" :size="14" />
               </a>
               <a
                 href="https://ifdian.net/a/YuKongA/"
@@ -70,7 +70,7 @@
                 :class="atmosphere === 'day' ? 'action-link--on-light' : 'action-link--on-dark'"
               >
                 <span>{{ copy.hero.ctaSponsor }}</span>
-                <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+                <AppIcon :icon="ChevronForward" weight="medium" :size="14" />
               </a>
             </div>
           </div>
@@ -84,17 +84,21 @@
         :class="{ 'scroll-cue--hidden': isScrolled }"
         :aria-label="copy.hero.scrollHint"
       >
-        <MiuixIcon :icon="ChevronForward" weight="medium" :size="22" class="scroll-cue-icon" aria-hidden="true" />
+        <AppIcon :icon="ChevronForward" weight="medium" :size="22" class="scroll-cue-icon" aria-hidden="true" />
       </a>
     </section>
 
     <!-- Main Content Sections -->
     <main class="main-body">
-      <MiuixShowcase
-        :copy="copy.miuix"
-        :accent="accentColor"
-        @update:accent="setAccentColor"
-      />
+      <section id="miuix" ref="miuixSection" class="section-block section-deferred">
+        <MiuixShowcase
+          v-if="showcaseReady"
+          :copy="copy.miuix"
+          :accent="accentColor"
+          :is-dark="isDark"
+          @update:accent="setAccentColor"
+        />
+      </section>
       <ProjectsSection :copy="copy.projects" />
       <ContributionsSection :copy="copy.contributions" />
     </main>
@@ -106,18 +110,17 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { MiuixIcon } from 'miuix-vue'
-import { ChevronForward } from 'miuix-vue/icons'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ChevronForward } from './data/uiIcons.js'
 import { content } from './data/content'
 import { useHeroLayout } from './heroLayout.js'
 import { viewportStyle } from './heroViewport.js'
 import { fetchLiveStats, mergeLiveStats } from './data/githubStats'
 import { DEFAULT_BRIGHTNESS, useDayCycle } from './composables/useDayCycle.js'
+import AppIcon from './components/AppIcon.vue'
 import TopNav from './components/TopNav.vue'
 import LighthouseScene from './components/LighthouseScene.vue'
 import MiuixHudPanel from './components/MiuixHudPanel.vue'
-import MiuixShowcase from './components/MiuixShowcase.vue'
 import ProjectsSection from './components/ProjectsSection.vue'
 import ContributionsSection from './components/ContributionsSection.vue'
 import FooterSection from './components/FooterSection.vue'
@@ -135,10 +138,12 @@ const navItems = computed(() =>
 
 const heroStage = ref(null)
 const heroOverlay = ref(null)
+const miuixSection = ref(null)
 const topNavRef = ref(null)
 const drawerMoving = ref(false)
 const isScrolled = ref(false)
 const activeSection = ref('')
+const showcaseReady = ref(Boolean(window.location.hash && window.location.hash !== '#top'))
 
 let sceneVisible = false
 let clientX = 0
@@ -148,6 +153,9 @@ let pointerRaf = 0
 let scrollRaf = 0
 let sectionEls = []
 let overlayObserver = null
+let showcaseObserver = null
+let showcaseIdleId = 0
+let loadShowcase = null
 
 const pointerX = ref(0)
 const pointerY = ref(0)
@@ -175,6 +183,7 @@ const {
   sceneHour,
   skyStyle,
   atmosphere,
+  isDark,
   isCycling,
   isLiveTime,
   lighthouseLit,
@@ -190,6 +199,14 @@ const {
 } = useDayCycle((visible) => {
   sceneVisible = visible
   updateHeroPointer()
+})
+
+// Load below-the-fold MiuixShowcase (MiuixSlider + motion-v + 8 variable icons) off the critical path.
+// Restore m-theme-dark synchronously after module evaluation in case miuix-vue's top-level system-theme watcher ran.
+const MiuixShowcase = defineAsyncComponent(async () => {
+  const mod = await import('./components/MiuixShowcase.vue')
+  document.documentElement.classList.toggle('m-theme-dark', isDark.value)
+  return mod
 })
 
 const onSceneVisibility = (visible) => setSceneVisible(visible)
@@ -288,6 +305,35 @@ onMounted(() => {
   })
   overlayObserver.observe(heroOverlay.value)
 
+  if (!showcaseReady.value) {
+    loadShowcase = () => {
+      if (showcaseReady.value) return
+      showcaseReady.value = true
+      showcaseObserver?.disconnect()
+      showcaseObserver = null
+      window.removeEventListener('hashchange', loadShowcase)
+      if (showcaseIdleId) {
+        if (typeof cancelIdleCallback === 'function') cancelIdleCallback(showcaseIdleId)
+        else clearTimeout(showcaseIdleId)
+        showcaseIdleId = 0
+      }
+    }
+    window.addEventListener('hashchange', loadShowcase, { passive: true })
+    if (miuixSection.value && typeof IntersectionObserver === 'function') {
+      showcaseObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) loadShowcase()
+        },
+        { rootMargin: '600px 0px' }
+      )
+      showcaseObserver.observe(miuixSection.value)
+    }
+    showcaseIdleId =
+      typeof requestIdleCallback === 'function'
+        ? requestIdleCallback(loadShowcase, { timeout: 1500 })
+        : window.setTimeout(loadShowcase, 1200)
+  }
+
   updateScrollState()
   fetchLiveStats().then((data) => {
     if (data) liveStats.value = data
@@ -297,12 +343,18 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (pointerRaf) cancelAnimationFrame(pointerRaf)
   if (scrollRaf) cancelAnimationFrame(scrollRaf)
+  if (showcaseIdleId) {
+    if (typeof cancelIdleCallback === 'function') cancelIdleCallback(showcaseIdleId)
+    else clearTimeout(showcaseIdleId)
+  }
   document.documentElement.removeEventListener('pointermove', onPointerMove)
   document.documentElement.removeEventListener('pointerleave', onPointerLeave)
   window.removeEventListener('blur', onPointerLeave)
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onResize)
+  if (loadShowcase) window.removeEventListener('hashchange', loadShowcase)
   overlayObserver?.disconnect()
+  showcaseObserver?.disconnect()
 })
 </script>
 
@@ -530,6 +582,10 @@ onBeforeUnmount(() => {
 .main-body > :first-child {
   padding-top: clamp(52px, 6vw, 72px);
   scroll-margin-top: 16px;
+}
+
+#miuix:empty {
+  min-height: 720px;
 }
 
 @media (max-height: 655px) {

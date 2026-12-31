@@ -19,41 +19,18 @@
     @keydown.space.prevent="toggle"
     @keydown.enter.prevent="toggle"
   >
-    <div v-if="reduced" class="m-switch__thumb" :style="{ transform: `translateX(${thumbX}px)` }" />
-    <Motion
-      v-else
-      class="m-switch__thumb"
-      :initial="false"
-      :animate="{ x: thumbX, scale: thumbScale }"
-      :transition="{ x: xSpring, scale: scaleSpring }"
-    />
+    <div class="m-switch__thumb" :style="thumbStyle" />
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { Motion } from 'motion-v'
-
-const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-const reduced = ref(preference.matches)
-const syncMotion = () => { reduced.value = preference.matches }
-preference.addEventListener('change', syncMotion)
-onBeforeUnmount(() => preference.removeEventListener('change', syncMotion))
+import { computed, ref } from 'vue'
+import { useSpring } from '../composables/useSpring.js'
 
 const TRAVEL = 21
 const HALF_TRAVEL = 10.5
 const HOVER_SCALE = 1.127
 const THUMB_HIT_RADIUS = 12
-
-const makeSpring = (dampingRatio, stiffness) => ({
-  type: 'spring',
-  stiffness,
-  damping: 2 * dampingRatio * Math.sqrt(stiffness),
-  mass: 1,
-})
-
-const xSpring = makeSpring(0.7, 987)
-const scaleSpring = makeSpring(0.6, 987)
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -72,10 +49,36 @@ let downX = 0
 let rawDelta = 0
 let hasDragged = false
 
+const reducedMotion = typeof window !== 'undefined'
+  ? window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  : null
+
 const thumbX = computed(() => (props.modelValue ? TRAVEL : 0) + dragOffset.value)
 const thumbScale = computed(() =>
-  props.disabled ? 1 : isPressed.value || isThumbHovered.value || dragOffset.value !== 0 ? HOVER_SCALE : 1
+  props.disabled || reducedMotion?.matches
+    ? 1
+    : isPressed.value || isThumbHovered.value || dragOffset.value !== 0
+      ? HOVER_SCALE
+      : 1
 )
+
+const animatedX = useSpring(() => thumbX.value, {
+  stiffness: 987,
+  dampingRatio: 0.7,
+  threshold: 0.02,
+  velocityThreshold: 0.05,
+})
+
+const animatedScale = useSpring(() => thumbScale.value, {
+  stiffness: 987,
+  dampingRatio: 0.6,
+  threshold: 0.001,
+  velocityThreshold: 0.005,
+})
+
+const thumbStyle = computed(() => ({
+  transform: `translate3d(${animatedX.value.toFixed(2)}px, 0, 0) scale(${animatedScale.value.toFixed(4)})`,
+}))
 
 const isPointerOnThumb = (e, checked = props.modelValue) => {
   const el = trackRef.value

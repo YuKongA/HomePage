@@ -1,13 +1,13 @@
 <template>
   <span class="star-count" :aria-label="`${count} stars`">
-    <MiuixIcon :icon="Favorites" weight="medium" :size="13" class="star-count-icon" />
+    <AppIcon :icon="Favorites" weight="medium" :size="13" class="star-count-icon" />
     <span>{{ count }}</span>
   </span>
 </template>
 
 <script setup>
-import { MiuixIcon } from 'miuix-vue'
-import { Favorites } from 'miuix-vue/icons'
+import { Favorites } from '../data/uiIcons.js'
+import AppIcon from './AppIcon.vue'
 
 defineProps({
   count: { type: String, required: true },

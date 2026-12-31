@@ -44,7 +44,7 @@
         <span class="hud-titles">
           <span class="hud-title-line">
             <span class="hud-title">{{ copy.title }}</span>
-            <MiuixIcon
+            <AppIcon
               :icon="ChevronForward"
               weight="medium"
               :size="13"
@@ -94,7 +94,7 @@
                 :title="copy.resetBrightness"
                 @click="emit('reset-brightness')"
               >
-                <MiuixIcon :icon="Reset" weight="medium" :size="12" />
+                <AppIcon :icon="Reset" weight="medium" :size="12" />
               </button>
             </span>
             <span class="hud-value">{{ Math.round(brightness) }}%</span>
@@ -129,7 +129,7 @@
                 :title="cycling ? copy.cycleStop : copy.cycleStart"
                 @click="emit('toggle-cycle')"
               >
-                <MiuixIcon :icon="cycling ? Pause : Play" weight="medium" :size="12" />
+                <AppIcon :icon="cycling ? Pause : Play" weight="medium" :size="12" />
                 <span v-if="cycling" class="hud-cycle-text">{{ copy.cycleBadge }}</span>
               </button>
               <button
@@ -140,7 +140,7 @@
                 :title="copy.resetTime"
                 @click="emit('reset-time')"
               >
-                <MiuixIcon :icon="Reset" weight="medium" :size="12" />
+                <AppIcon :icon="Reset" weight="medium" :size="12" />
               </button>
             </span>
             <span class="hud-value">{{ periodLabel }} · {{ formattedClock }}</span>
@@ -165,9 +165,9 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { MiuixIcon } from 'miuix-vue'
-import { ChevronForward, Pause, Play, Reset } from 'miuix-vue/icons'
+import { ChevronForward, Pause, Play, Reset } from '../data/uiIcons.js'
 import { useSpring } from '../composables/useSpring.js'
+import AppIcon from './AppIcon.vue'
 import HudSlider from './HudSlider.vue'
 import SpringSwitch from './SpringSwitch.vue'
 

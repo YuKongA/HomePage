@@ -44,7 +44,7 @@
               rel="noopener noreferrer"
             >
               <span>{{ copy.ctaDemo }}</span>
-              <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+              <AppIcon :icon="ChevronForward" :size="14" />
             </a>
             <a
               class="action-link"
@@ -53,7 +53,7 @@
               rel="noopener noreferrer"
             >
               <span>{{ copy.ctaRepo }}</span>
-              <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+              <AppIcon :icon="ChevronForward" :size="14" />
             </a>
           </div>
         </article>
@@ -144,17 +144,11 @@
               <div v-for="item in renderedSymbols" :key="item.name" class="symbol-cell">
                 <svg
                   class="variable-symbol-svg"
-                  :viewBox="`0 0 ${item.vw} ${item.vh}`"
+                  viewBox="0 0 1330 1330"
                   fill="none"
                   aria-hidden="true"
                 >
-                  <path
-                    :d="item.d"
-                    :transform="`matrix(1 0 0 -1 0 ${item.vh})`"
-                    fill="currentColor"
-                    fill-rule="nonzero"
-                    clip-rule="nonzero"
-                  />
+                  <path :d="item.d" fill="currentColor" />
                 </svg>
               </div>
             </div>
@@ -166,8 +160,8 @@
               >
                 <MiuixSlider
                   v-model="weightValue"
-                  :min="150"
-                  :max="700"
+                  :min="SYMBOL_MIN_WEIGHT"
+                  :max="SYMBOL_MAX_WEIGHT"
                   :step="0"
                   :show-key-points="true"
                   :key-points="weightKeyPoints"
@@ -201,7 +195,7 @@
             :aria-label="copy.ecosystem.moreLabel"
           >
             {{ copy.ecosystem.more }}
-            <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+            <AppIcon :icon="ChevronForward" :size="14" />
           </a>
         </div>
         <div class="ecosystem-grid">
@@ -229,21 +223,19 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import 'miuix-vue/style.css'
-import { MiuixIcon, MiuixSlider, setThemeMode } from 'miuix-vue'
+import { MiuixSlider, setThemeMode } from 'miuix-vue'
 import { useSpring } from '../composables/useSpring.js'
-import { buildInterpolatedPath, normalizeIconPath, smoothQuarterPath } from '../utils/variableSymbols.js'
-import SpringSwitch from './SpringSwitch.vue'
+import { ChevronForward } from '../data/uiIcons.js'
+import { showcaseSymbols } from '../data/showcaseSymbols.js'
 import {
-  ChevronForward,
-  CloudFill,
-  FolderFill,
-  Messages,
-  Music,
-  NotesFill,
-  Play,
-  Search,
-  Settings,
-} from 'miuix-vue/icons'
+  SYMBOL_MAX_WEIGHT,
+  SYMBOL_MIN_WEIGHT,
+  SYMBOL_REGULAR_WEIGHT,
+  buildSymbolPath,
+  decodeSymbolOutline,
+} from '../utils/variableSymbols.js'
+import AppIcon from './AppIcon.vue'
+import SpringSwitch from './SpringSwitch.vue'
 import ExternalArrow from './ExternalArrow.vue'
 import StarCount from './StarCount.vue'
 
@@ -285,23 +277,21 @@ const onTouchSliderCancel = (key) => {
   else weightValue.value = prev
 }
 
-const weightMin = 150
-const weightMax = 700
 const weightStops = [
-  { w: 250, key: 'light', name: 'Light' },
-  { w: 305, key: 'normal', name: 'Normal' },
-  { w: 330, key: 'regular', name: 'Regular' },
-  { w: 430, key: 'medium', name: 'Medium' },
-  { w: 500, key: 'demibold', name: 'Demibold' },
+  { w: 250, name: 'Light' },
+  { w: 305, name: 'Normal' },
+  { w: SYMBOL_REGULAR_WEIGHT, name: 'Regular' },
+  { w: 430, name: 'Medium' },
+  { w: 500, name: 'Demibold' },
 ]
 
-const weightKeyPoints = [weightMin, ...weightStops.map((s) => s.w), weightMax]
-const weightValue = ref(330)
+const weightKeyPoints = [SYMBOL_MIN_WEIGHT, ...weightStops.map((s) => s.w), SYMBOL_MAX_WEIGHT]
+const weightValue = ref(SYMBOL_REGULAR_WEIGHT)
 const animatedWeight = useSpring(() => weightValue.value, {
   stiffness: 360,
   dampingRatio: 0.96,
-  min: weightMin,
-  max: weightMax,
+  min: SYMBOL_MIN_WEIGHT,
+  max: SYMBOL_MAX_WEIGHT,
   threshold: 0.08,
   velocityThreshold: 0.15,
 })
@@ -312,6 +302,19 @@ const weightDisplayLabel = computed(() => {
   return exact ? `${exact.name} · ${exact.w}` : String(rounded)
 })
 
+const smoothQuarterPath = (x, y, r, right = 320, bottom = 128) => {
+  const f = (v) => v.toFixed(2)
+  // Tangent-continuous top-left G2 smooth corner (cornerSmoothing = 0.6)
+  return [
+    `M ${f(x)} ${f(bottom)}`,
+    `L ${f(x)} ${f(y + 1.1777 * r)}`,
+    `C ${f(x)} ${f(y + 0.9409 * r)} ${f(x)} ${f(y + 0.7599 * r)} ${f(x + 0.109 * r)} ${f(y + 0.546 * r)}`,
+    `C ${f(x + 0.2049 * r)} ${f(y + 0.3578 * r)} ${f(x + 0.3578 * r)} ${f(y + 0.2049 * r)} ${f(x + 0.546 * r)} ${f(y + 0.109 * r)}`,
+    `C ${f(x + 0.7599 * r)} ${f(y)} ${f(x + 0.9409 * r)} ${f(y)} ${f(x + 1.1777 * r)} ${f(y)}`,
+    `L ${f(right)} ${f(y)}`,
+  ].join(' ')
+}
+
 const cornerLayers = [
   { r: 82, d: smoothQuarterPath(18, 10, 82), opacity: 0.92, width: 1.75 },
   { r: 66, d: smoothQuarterPath(34, 26, 66), opacity: 0.46, width: 1.35 },
@@ -321,68 +324,17 @@ const cornerLayers = [
 
 const quarterFillPath = `${cornerLayers[0].d} L 320 128 Z`
 
-const rawSymbols = [
-  { name: 'Play', icon: Play },
-  { name: 'Settings', icon: Settings },
-  { name: 'Search', icon: Search },
-  { name: 'Music', icon: Music },
-  { name: 'CloudFill', icon: CloudFill },
-  { name: 'Messages', icon: Messages },
-  { name: 'FolderFill', icon: FolderFill },
-  { name: 'NotesFill', icon: NotesFill },
-]
-
-const symbolMasters = rawSymbols.map(({ name, icon }) => ({
+const decodedSymbols = showcaseSymbols.map(({ name, data }) => ({
   name,
-  cmds: null,
-  masters: weightStops.map((s) => {
-    const g = icon[s.key]
-    return { vw: g.vw, vh: g.vh, d: g.d, nums: null }
-  }),
+  outline: decodeSymbolOutline(data),
 }))
 
-const ensureParsed = (sym) => {
-  if (sym.cmds) return
-  for (const m of sym.masters) {
-    const parsed = normalizeIconPath(m.d)
-    if (!sym.cmds) sym.cmds = parsed.cmds
-    m.nums = parsed.nums
-  }
-}
-
 const renderedSymbols = computed(() => {
-  const w = animatedWeight.value
-  let seg = 0
-  while (seg < weightStops.length - 2 && w > weightStops[seg + 1].w) {
-    seg++
-  }
-  const s0 = weightStops[seg].w
-  const s1 = weightStops[seg + 1].w
-  // Exact interpolation between [250..500] masters; softened extrapolation for 150..250 and 500..700
-  let t = (w - s0) / (s1 - s0)
-  if (t < 0) t *= 0.48
-  else if (t > 1) t = 1 + (t - 1) * 0.72
-
-  // Fast path: exact master stops need zero path parsing or string interpolation
-  if (t === 0 || t === 1) {
-    const idx = t === 0 ? seg : seg + 1
-    return symbolMasters.map((sym) => {
-      const m = sym.masters[idx]
-      return { name: sym.name, vw: m.vw, vh: m.vh, d: m.d }
-    })
-  }
-
-  return symbolMasters.map((sym) => {
-    ensureParsed(sym)
-    const m0 = sym.masters[seg]
-    const m1 = sym.masters[seg + 1]
-    return {
-      name: sym.name,
-      vw: Math.round((m0.vw + (m1.vw - m0.vw) * t) * 10) / 10,
-      vh: Math.round((m0.vh + (m1.vh - m0.vh) * t) * 10) / 10,
-      d: buildInterpolatedPath(sym.cmds, m0.nums, m1.nums, t),
-    }
-  })
+  const weight = animatedWeight.value
+  return decodedSymbols.map(({ name, outline }) => ({
+    name,
+    d: buildSymbolPath(outline, weight),
+  }))
 })
 </script>
 

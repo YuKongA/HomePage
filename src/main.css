@@ -385,7 +385,6 @@ html.is-keyboard-nav [role='slider']:focus-visible {
   outline-offset: 2px;
 }
 
-/* Critical minimal icon & switch base rules (full miuix-vue/style.css loads with MiuixShowcase) */
 .m-icon {
   color: currentColor;
   flex: none;
@@ -398,10 +397,6 @@ html.is-keyboard-nav [role='slider']:focus-visible {
   width: 100%;
   height: 100%;
   display: block;
-}
-
-.m-icon:not(.m-icon--no-tint) svg {
-  fill: currentColor;
 }
 
 .m-slider {

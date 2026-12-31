@@ -1,6 +1,6 @@
 <template>
   <span class="star-count" :aria-label="`${count} stars`">
-    <AppIcon :icon="Favorites" weight="medium" :size="13" class="star-count-icon" />
+    <AppIcon :icon="Favorites" :size="13" class="star-count-icon" />
     <span>{{ count }}</span>
   </span>
 </template>

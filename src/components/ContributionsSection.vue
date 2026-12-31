@@ -11,7 +11,7 @@
           :aria-label="copy.moreLabel"
         >
           {{ copy.more }}
-          <AppIcon :icon="ChevronForward" weight="medium" :size="14" />
+          <AppIcon :icon="ChevronForward" :size="14" />
         </a>
       </header>
 

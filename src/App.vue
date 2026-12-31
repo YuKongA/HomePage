@@ -60,7 +60,7 @@
                 :class="atmosphere === 'day' ? 'action-link--on-light' : 'action-link--on-dark'"
               >
                 <span>{{ copy.hero.ctaGithub }}</span>
-                <AppIcon :icon="ChevronForward" weight="medium" :size="14" />
+                <AppIcon :icon="ChevronForward" :size="14" />
               </a>
               <a
                 href="https://ifdian.net/a/YuKongA/"
@@ -70,7 +70,7 @@
                 :class="atmosphere === 'day' ? 'action-link--on-light' : 'action-link--on-dark'"
               >
                 <span>{{ copy.hero.ctaSponsor }}</span>
-                <AppIcon :icon="ChevronForward" weight="medium" :size="14" />
+                <AppIcon :icon="ChevronForward" :size="14" />
               </a>
             </div>
           </div>
@@ -84,7 +84,7 @@
         :class="{ 'scroll-cue--hidden': isScrolled }"
         :aria-label="copy.hero.scrollHint"
       >
-        <AppIcon :icon="ChevronForward" weight="medium" :size="22" class="scroll-cue-icon" aria-hidden="true" />
+        <AppIcon :icon="ChevronForward" :size="22" class="scroll-cue-icon" aria-hidden="true" />
       </a>
     </section>
 

@@ -46,7 +46,6 @@
             <span class="hud-title">{{ copy.title }}</span>
             <AppIcon
               :icon="ChevronForward"
-              weight="medium"
               :size="13"
               class="hud-chevron"
               :class="{ rotated: expanded }"
@@ -94,7 +93,7 @@
                 :title="copy.resetBrightness"
                 @click="emit('reset-brightness')"
               >
-                <AppIcon :icon="Reset" weight="medium" :size="12" />
+                <AppIcon :icon="Reset" :size="12" />
               </button>
             </span>
             <span class="hud-value">{{ Math.round(brightness) }}%</span>
@@ -129,7 +128,7 @@
                 :title="cycling ? copy.cycleStop : copy.cycleStart"
                 @click="emit('toggle-cycle')"
               >
-                <AppIcon :icon="cycling ? Pause : Play" weight="medium" :size="12" />
+                <AppIcon :icon="cycling ? Pause : Play" :size="12" />
                 <span v-if="cycling" class="hud-cycle-text">{{ copy.cycleBadge }}</span>
               </button>
               <button
@@ -140,7 +139,7 @@
                 :title="copy.resetTime"
                 @click="emit('reset-time')"
               >
-                <AppIcon :icon="Reset" weight="medium" :size="12" />
+                <AppIcon :icon="Reset" :size="12" />
               </button>
             </span>
             <span class="hud-value">{{ periodLabel }} · {{ formattedClock }}</span>

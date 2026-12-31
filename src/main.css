@@ -70,6 +70,9 @@
   --m-color-disabled-on-primary: #f3f8ff;
   --m-color-disabled-secondary: #f0f0f0;
   --m-color-disabled-on-secondary: #fcfcfc;
+  --m-color-slider-background: #0000000f;
+  --m-color-slider-key-point: #a3b3cd4d;
+  --m-color-slider-key-point-foreground: color-mix(in srgb, var(--accent) 55%, white);
   --bg-page: #ebeff6;
   --surface-card: #ffffff;
   --surface-subtle: rgba(16, 28, 52, 0.05);
@@ -95,6 +98,8 @@ html.m-theme-dark {
   --m-color-disabled-on-primary: #677993;
   --m-color-disabled-secondary: #3f3f3f;
   --m-color-disabled-on-secondary: #797979;
+  --m-color-slider-background: #ffffff26;
+  --m-color-slider-key-point: #7a8aa64d;
   --bg-page: #0c1222;
   --surface-card: #131c31;
   --surface-subtle: rgba(255, 255, 255, 0.055);
@@ -371,9 +376,7 @@ html:not(.is-keyboard-nav) [tabindex]:focus-visible {
   outline: none;
 }
 
-html:not(.is-keyboard-nav) .m-switch:focus-visible,
-html:not(.is-keyboard-nav) .m-slider:focus-visible,
-html:not(.is-keyboard-nav) .m-button:focus-visible {
+html:not(.is-keyboard-nav) .m-switch:focus-visible {
   outline: none;
   box-shadow: none;
 }
@@ -397,44 +400,6 @@ html.is-keyboard-nav [role='slider']:focus-visible {
   width: 100%;
   height: 100%;
   display: block;
-}
-
-.m-slider {
-  --m-color-slider-key-point-foreground: color-mix(in srgb, var(--accent) 55%, white);
-}
-
-/* Paint the disc inside a full-height end cap to keep both on the same pixel grid. */
-.hud-slider, .m-slider.m-slider--horizontal {
-  --track-height: 28px;
-  --thumb-inset: 0.14;
-  height: var(--track-height);
-  touch-action: pan-y;
-}
-
-.hud-slider-thumb, .m-slider--horizontal:not(.m-slider--disabled) .m-slider__thumb {
-  background: radial-gradient(circle closest-side,
-    var(--m-color-on-primary, #fff) calc(100% - 200% * var(--thumb-inset) - 0.5px),
-    transparent calc(100% - 200% * var(--thumb-inset) + 0.5px));
-  transform-origin: center;
-}
-
-@media (forced-colors: active) {
-  .hud-slider-thumb::before, .m-slider--horizontal .m-slider__thumb::before {
-    content: '';
-    position: absolute;
-    inset: calc(100% * var(--thumb-inset));
-    border-radius: 50%;
-    background: ButtonText;
-    forced-color-adjust: none;
-  }
-}
-
-/* Miuix supplies inline bounds for the inner disc, not the end cap. */
-.m-slider--horizontal:not(.m-slider--disabled) .m-slider__thumb {
-  top: 0 !important;
-  width: var(--track-height) !important;
-  height: 100% !important;
-  margin-left: calc(-1 * var(--track-height) * var(--thumb-inset));
 }
 
 /* Share the slider's live accent instead of animating a second colour snapshot. */

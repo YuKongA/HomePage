@@ -58,7 +58,7 @@
           </div>
         </article>
 
-        <!-- 2. Dynamic Color Live Playground (powered by miuix-vue) -->
+        <!-- 2. Dynamic Color Live Playground -->
         <article class="surface-card bento-card bento-dynamic">
           <div class="live-controls">
             <div class="live-control-row">
@@ -91,18 +91,13 @@
                 <span>{{ copy.dynamicColor.sliderLabel }}</span>
                 <span class="tabular">{{ Math.round(demoSlider) }}%</span>
               </div>
-              <div
-                @pointerdown.capture="onTouchSliderDown('demo', $event)"
-                @pointercancel.capture="onTouchSliderCancel('demo')"
-              >
-                <MiuixSlider
-                  v-model="demoSlider"
-                  :min="0"
-                  :max="100"
-                  :step="1"
-                  :aria-label="copy.dynamicColor.sliderLabel"
-                />
-              </div>
+              <SpringSlider
+                v-model="demoSlider"
+                :min="0"
+                :max="100"
+                :step="1"
+                :aria-label="copy.dynamicColor.sliderLabel"
+              />
             </div>
           </div>
 
@@ -154,21 +149,16 @@
             </div>
 
             <div class="weight-control-box">
-              <div
-                @pointerdown.capture="onTouchSliderDown('weight', $event)"
-                @pointercancel.capture="onTouchSliderCancel('weight')"
-              >
-                <MiuixSlider
-                  v-model="weightValue"
-                  :min="SYMBOL_MIN_WEIGHT"
-                  :max="SYMBOL_MAX_WEIGHT"
-                  :step="0"
-                  :show-key-points="true"
-                  :key-points="weightKeyPoints"
-                  :magnet-threshold="0.02"
-                  :aria-label="copy.symbols.weightLabel"
-                />
-              </div>
+              <SpringSlider
+                v-model="weightValue"
+                :min="SYMBOL_MIN_WEIGHT"
+                :max="SYMBOL_MAX_WEIGHT"
+                :key-step="10"
+                :key-points="weightKeyPoints"
+                :magnet-threshold="0.02"
+                :aria-label="copy.symbols.weightLabel"
+                :aria-valuetext="weightDisplayLabel"
+              />
               <div class="weight-head">
                 <span>{{ copy.symbols.weightLabel }}</span>
                 <span class="weight-value">{{ weightDisplayLabel }}</span>
@@ -221,9 +211,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import 'miuix-vue/style.css'
-import { MiuixSlider, setThemeMode } from 'miuix-vue'
+import { computed, ref } from 'vue'
 import { useSpring } from '../composables/useSpring.js'
 import { ChevronForward } from '../data/uiIcons.js'
 import { showcaseSymbols } from '../data/showcaseSymbols.js'
@@ -235,17 +223,15 @@ import {
   decodeSymbolOutline,
 } from '../utils/variableSymbols.js'
 import AppIcon from './AppIcon.vue'
+import SpringSlider from './SpringSlider.vue'
 import SpringSwitch from './SpringSwitch.vue'
 import ExternalArrow from './ExternalArrow.vue'
 import StarCount from './StarCount.vue'
 
-const props = defineProps({
+defineProps({
   copy: { type: Object, required: true },
   accent: { type: String, required: true },
-  isDark: { type: Boolean, default: true },
 })
-
-watch(() => props.isDark, (dark) => setThemeMode(dark ? 'dark' : 'light'), { immediate: true })
 
 const emit = defineEmits(['update:accent'])
 
@@ -259,23 +245,6 @@ const accents = [
 
 const demoToggle = ref(true)
 const demoSlider = ref(72)
-
-// Restore slider value if the browser cancels a touch gesture to scroll vertically
-const touchSnapshots = { demo: null, weight: null }
-const onTouchSliderDown = (key, e) => {
-  if (e.pointerType !== 'touch') {
-    touchSnapshots[key] = null
-    return
-  }
-  touchSnapshots[key] = key === 'demo' ? demoSlider.value : weightValue.value
-}
-const onTouchSliderCancel = (key) => {
-  const prev = touchSnapshots[key]
-  if (prev == null) return
-  touchSnapshots[key] = null
-  if (key === 'demo') demoSlider.value = prev
-  else weightValue.value = prev
-}
 
 const weightStops = [
   { w: 250, name: 'Light' },

@@ -99,7 +99,7 @@
             <span class="hud-value">{{ Math.round(brightness) }}%</span>
           </div>
 
-          <HudSlider
+          <SpringSlider
             :model-value="brightness"
             :display-value="displayBrightness"
             :min="0"
@@ -145,7 +145,7 @@
             <span class="hud-value">{{ periodLabel }} · {{ formattedClock }}</span>
           </div>
 
-          <HudSlider
+          <SpringSlider
             :model-value="Math.min(hour, lastHour)"
             :display-value="displayHour"
             :min="0"
@@ -167,7 +167,7 @@ import { computed, ref } from 'vue'
 import { ChevronForward, Pause, Play, Reset } from '../data/uiIcons.js'
 import { useSpring } from '../composables/useSpring.js'
 import AppIcon from './AppIcon.vue'
-import HudSlider from './HudSlider.vue'
+import SpringSlider from './SpringSlider.vue'
 import SpringSwitch from './SpringSwitch.vue'
 
 const props = defineProps({

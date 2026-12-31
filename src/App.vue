@@ -95,7 +95,6 @@
           v-if="showcaseReady"
           :copy="copy.miuix"
           :accent="accentColor"
-          :is-dark="isDark"
           @update:accent="setAccentColor"
         />
       </section>
@@ -183,7 +182,6 @@ const {
   sceneHour,
   skyStyle,
   atmosphere,
-  isDark,
   isCycling,
   isLiveTime,
   lighthouseLit,
@@ -201,13 +199,7 @@ const {
   updateHeroPointer()
 })
 
-// Load below-the-fold MiuixShowcase (MiuixSlider + motion-v + 8 variable icons) off the critical path.
-// Restore m-theme-dark synchronously after module evaluation in case miuix-vue's top-level system-theme watcher ran.
-const MiuixShowcase = defineAsyncComponent(async () => {
-  const mod = await import('./components/MiuixShowcase.vue')
-  document.documentElement.classList.toggle('m-theme-dark', isDark.value)
-  return mod
-})
+const MiuixShowcase = defineAsyncComponent(() => import('./components/MiuixShowcase.vue'))
 
 const onSceneVisibility = (visible) => setSceneVisible(visible)
 

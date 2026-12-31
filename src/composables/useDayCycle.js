@@ -23,7 +23,6 @@ export function useDayCycle(onVisibilitySync) {
     return h < 7 ? 'dawn' : 'dusk'
   })
 
-  const isDark = computed(() => atmosphere.value !== 'day')
   const lighthouseLit = ref(!isLightHour(initialHour))
   const lighthouseBrightness = ref(DEFAULT_BRIGHTNESS)
   const accentColor = ref(sampleDayTheme(initialHour).accent)
@@ -41,8 +40,6 @@ export function useDayCycle(onVisibilitySync) {
     accentColor.value = hex
     rootStyle.setProperty('--accent', hex)
     rootStyle.setProperty('--m-color-primary', hex)
-    rootStyle.setProperty('--m-color-primary-variant', hex)
-    rootStyle.setProperty('--m-color-primary-container', hex)
   }
 
   const applyDynamicThemeForHour = (hour) => {
@@ -164,7 +161,6 @@ export function useDayCycle(onVisibilitySync) {
     sceneHour,
     skyStyle,
     atmosphere,
-    isDark,
     isCycling,
     isLiveTime,
     lighthouseLit,

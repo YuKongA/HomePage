@@ -3,9 +3,10 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { captureRing, measureTarget, mixPlane } from './cursor/geometry.js'
 
+const props = defineProps({ layoutProgress: Number })
 const ring = ref(null)
 const desktop = window.matchMedia('screen and (hover: hover) and (pointer: fine) and (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-motion: no-preference)')
 const root = document.documentElement
@@ -73,9 +74,15 @@ function wantsHover(control) {
 }
 
 function invalidate() {
-  if (magnet) magnet.measure = null
+  if (magnet) magnet.dirty = true
   refresh()
 }
+
+// Translation only changes screen coordinates. Coalesce it with pointer,
+// transform and resize notifications rather than forcing layout in Vue's patch.
+watch(() => props.layoutProgress, () => {
+  if (magnet?.container) schedule()
+}, { flush: 'post' })
 
 function onTransform(event) {
   if (event.propertyName !== 'transform' || event.target !== event.currentTarget) return
@@ -93,9 +100,9 @@ function setMagnet(control, card) {
   if (!control) return
   const surface = card || control
   const moving = surface.getAnimations().some(a => a.transitionProperty === 'transform' && a.playState === 'running')
-  magnet = { control, card, surface, moving, measure: null }
-  observer.observe(control)
   const container = card || control.closest('.top-nav')
+  magnet = { control, card, surface, container, moving, dirty: true, measure: measureTarget(control, card) }
+  observer.observe(control)
   if (container) observer.observe(container)
   for (const type of transitions) surface.addEventListener(type, onTransform)
 }
@@ -175,8 +182,8 @@ function draw() {
   const card = magnet?.control === control ? magnet.card : control.closest('.hud-card, .hero-identity')
   if (!track && !card && (rect.width > size.maxWidth || rect.height > size.maxHeight)) return follow(size.link)
   setMagnet(control, card)
-  magnet.measure ??= measureTarget(control, card)
-  const box = magnet.measure(rect)
+  const box = magnet.measure(rect, magnet.dirty)
+  magnet.dirty = false
   place(box.x, box.y, box.width, box.height, box.radius, box.projection)
   if (magnet.moving) schedule()
 }

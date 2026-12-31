@@ -208,17 +208,18 @@ export function createScene(canvas, props) {
     profile = budget.profile
     const scale = Math.min(window.devicePixelRatio, 2, Math.sqrt(profile.pixels / (width * height)))
     const w = Math.round(width * scale), h = Math.round(height * scale)
-    renderer.setSize(w, h, false)
+    if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)
     reflection.setSize(Math.ceil(w * profile.mirror), Math.ceil(h * profile.mirror))
     shadows.resize(profile.shadow)
     nextMirror = 0
   }
 
-  function resize(w, h, clearHeight, safeTop) {
+  function resize(w, h, crop) {
+    view.resize(w, h, crop)
+    nextMirror = 0
+    if (width === w && height === h) return
     width = w
     height = h
-    view.resize(w, h, clearHeight, safeTop)
-    budget.reset()
     applyBudget()
   }
 

@@ -68,7 +68,7 @@ export const content = {
       contributions: '开源贡献',
     },
     hero: {
-      tagline: '喜欢打磨界面的细节，平时也会给自己写些小工具',
+      tagline: ['喜欢打磨界面的细节，', '平时也会给自己写些小工具'],
       ctaGithub: 'GitHub',
       ctaSponsor: '爱发电',
       scrollHint: '向下查看',
@@ -179,7 +179,7 @@ export const content = {
       contributions: 'Open Source',
     },
     hero: {
-      tagline: 'I care about interface craft, and build little tools I want to use myself',
+      tagline: ['I care about interface craft, and build little tools I want to use myself'],
       ctaGithub: 'GitHub',
       ctaSponsor: 'Afdian',
       scrollHint: 'Scroll down',

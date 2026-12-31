@@ -15,10 +15,8 @@ function project(matrix, out, dx, dy) {
   out.m24 = matrix.m24 / w
 }
 
-function measurePlane(control, card) {
-  const style = getComputedStyle(card)
-  if (style.transform === 'none') return null
-  const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat)
+function measurePlane(control, card, plane) {
+  const [ox, oy] = plane.style.transformOrigin.split(' ').map(parseFloat)
   const width = control.offsetWidth
   const height = control.offsetHeight
   let dx = width / 2 - ox, dy = height / 2 - oy
@@ -26,23 +24,30 @@ function measurePlane(control, card) {
     dx += node.offsetLeft + node.offsetParent.clientLeft
     dy += node.offsetTop + node.offsetParent.clientTop
   }
-  return { style, width, height, dx, dy, source: new DOMMatrix(), projection: new DOMMatrix() }
+  plane.width = width
+  plane.height = height
+  plane.dx = dx
+  plane.dy = dy
+  plane.transform = null
 }
 
 // Layout changes invalidate the local measurements. While a card tilts, only
 // the live matrix and screen position need updating; reuse the same output.
 export function measureTarget(control, card) {
-  const radius = Math.max(MIN_RADIUS, parseFloat(getComputedStyle(control).borderTopLeftRadius) + INSET)
-  const plane = card && measurePlane(control, card)
+  const style = getComputedStyle(control)
+  const plane = card && { style: getComputedStyle(card), source: new DOMMatrix(), projection: new DOMMatrix() }
   const box = { x: 0, y: 0, width: 0, height: 0, radius: 0, projection: null }
-  return rect => {
+  let radius
+  return (rect, dirty) => {
+    if (dirty) radius = Math.max(MIN_RADIUS, parseFloat(style.borderTopLeftRadius) + INSET)
     let { width, height } = rect
     let left = -width / 2, top = -height / 2
-    if (plane) {
-      const { style, dx, dy, source, projection } = plane
+    const transform = plane && plane.style.transform
+    if (plane && transform !== 'none') {
+      if (dirty || !box.projection) measurePlane(control, card, plane)
+      const { dx, dy, source, projection } = plane
       width = plane.width
       height = plane.height
-      const transform = style.transform
       if (transform !== plane.transform) {
         plane.transform = transform
         project(source.setMatrixValue(transform), projection, dx, dy)
@@ -59,7 +64,7 @@ export function measureTarget(control, card) {
       left = plane.left
       top = plane.top
       box.projection = projection
-    }
+    } else box.projection = null
     box.x = rect.left - left
     box.y = rect.top - top
     box.width = width + 2 * INSET

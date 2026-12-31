@@ -1,7 +1,12 @@
 <template>
   <div ref="container" class="lighthouse-scene" aria-hidden="true">
-    <canvas ref="canvas" class="lighthouse-canvas" :class="{ ready: painted && !fallback }"></canvas>
-    <div v-if="still && !painted" class="bay-still">
+    <div ref="viewport" class="bay-viewport">
+      <div ref="opening" class="bay-opening"></div>
+    </div>
+    <div ref="surface" class="bay-surface">
+      <canvas ref="canvas" class="lighthouse-canvas" :class="{ ready: painted && !fallback }"></canvas>
+    </div>
+    <div v-if="still && !painted" class="bay-still" :style="stillStyle">
       <Transition name="bay-change" mode="in-out" @after-enter="finishBlend">
         <div :key="still.key" class="bay-frame">
           <img :src="still.base" alt="" />
@@ -13,7 +18,8 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { frameBay, stillCrop } from './lighthouse/framing.js'
 
 const emit = defineEmits(['visibility'])
 
@@ -27,6 +33,9 @@ const props = defineProps({
 })
 
 const container = ref(null)
+const viewport = ref(null)
+const opening = ref(null)
+const surface = ref(null)
 const canvas = ref(null)
 const fallback = ref(false)
 const painted = ref(false)
@@ -82,19 +91,26 @@ let scene, motion, resizeObserver, visibilityObserver
 let visible = false
 let frame = 0
 let previous = 0
-let width = 0, height = 0, clearance = 0, safeTop = 0
+let width = 0
+const height = ref(0)
+const framing = { viewportWidth: 0, viewportHeight: 0, safeTop: 0, bleed: 0, clearance: 0 }
+let viewportDirty = false
+const crop = shallowRef(null)
+const stillStyle = computed(() => crop.value && stillCrop(width, height.value, crop.value))
 let sizePending = false
 
 function draw(now) {
   frame = 0
-  // Resizing clears WebGL's drawing buffer. Never present a resized canvas
-  // before rendering it, even when the frame budget would skip this tick.
-  if (sizePending || motion.matches || scene.budget.due(now)) {
+  // Window resize precedes animation callbacks; ResizeObserver follows them.
+  // Consume the new size here so we never draw the previous size first.
+  if (viewportDirty) measure()
+  if (motion.matches || scene.budget.due(now, sizePending)) {
     if (sizePending) {
-      scene.resize(width, height, clearance, safeTop)
+      canvas.value.style.height = `${height.value}px`
+      scene.resize(width, height.value, crop.value)
       sizePending = false
     }
-    const dt = Math.max(0, Math.min((now - previous) / 1000, 0.1))
+    const dt = previous ? Math.max(0, Math.min((now - previous) / 1000, 0.1)) : 0
     previous = now
     scene.render(dt, motion.matches)
     painted.value = true
@@ -113,19 +129,43 @@ function invalidate() {
   }
 }
 
-function resize() {
-  const { clientWidth, clientHeight } = canvas.value
-  if (!clientWidth || !clientHeight) return
-  const style = getComputedStyle(container.value)
-  const clearHeight = parseFloat(style.paddingTop)
-  const inset = parseFloat(style.paddingBottom)
-  if (clientWidth === width && clientHeight === height && clearHeight === clearance && inset === safeTop) return
-  safeTop = inset
-  width = clientWidth
-  height = clientHeight
-  clearance = clearHeight
-  sizePending = true
+function markViewportDirty() {
+  viewportDirty = true
   invalidate()
+}
+
+function measure() {
+  viewportDirty = false
+  const { clientWidth: w, clientHeight: h } = surface.value
+  if (!w || !h) return false
+  const { clientWidth: vw, clientHeight: vh, offsetTop: sky } = viewport.value
+  const inset = opening.value.offsetTop
+  const room = opening.value.getBoundingClientRect().height
+  const reframe = width !== w || framing.viewportWidth !== vw || framing.viewportHeight !== vh ||
+    framing.safeTop !== inset || framing.bleed !== sky || framing.clearance !== room
+  if (!reframe && height.value === h) return false
+  width = w
+  height.value = h
+  if (reframe) {
+    framing.viewportWidth = vw
+    framing.viewportHeight = vh
+    framing.safeTop = inset
+    framing.bleed = sky
+    framing.clearance = room
+    crop.value = frameBay(w, framing)
+  }
+  sizePending = true
+  return true
+}
+
+function resize() {
+  if (!measure() || !scene || !visible || document.hidden || fallback.value) return
+  // A transition can finish after this frame's draw. The canvas keeps its
+  // last rendered height until the next draw; clip it rather than stretch it.
+  const now = document.timeline.currentTime ?? performance.now()
+  if (previous === now && frame) return
+  cancelAnimationFrame(frame)
+  draw(now)
 }
 
 watch(() => [props.lit, props.brightness, props.atmosphere, props.hour], invalidate)
@@ -137,11 +177,16 @@ function syncVisibility() {
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', syncVisibility)
+  window.addEventListener('resize', markViewportDirty, { passive: true })
   visibilityObserver = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     syncVisibility()
   })
   visibilityObserver.observe(container.value)
+  resizeObserver = new ResizeObserver(resize)
+  resizeObserver.observe(surface.value)
+  resizeObserver.observe(viewport.value)
+  resizeObserver.observe(opening.value)
 
   const gl = canvas.value.getContext('webgl2', { antialias: true, alpha: false })
   if (!gl) {
@@ -159,8 +204,7 @@ onMounted(async () => {
   canvas.value.addEventListener('webglcontextrestored', onContextChange)
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   motion.addEventListener('change', invalidate)
-  resizeObserver = new ResizeObserver(resize)
-  resizeObserver.observe(canvas.value)
+  invalidate()
 })
 
 function onContextChange(event) {
@@ -175,6 +219,7 @@ onBeforeUnmount(() => {
   canvas.value.removeEventListener('webglcontextrestored', onContextChange)
   motion?.removeEventListener('change', invalidate)
   document.removeEventListener('visibilitychange', syncVisibility)
+  window.removeEventListener('resize', markViewportDirty)
   resizeObserver?.disconnect()
   visibilityObserver?.disconnect()
   scene?.dispose()
@@ -183,14 +228,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .lighthouse-scene {
-  /* Keep the camera fixed to the viewport. Short screens also need space
-     below the bay for the controls. Only the crop tracks the drawer. */
-  --bay-height: calc(max(var(--scene-height), var(--bay-clearance, 0px) + 540px + var(--safe-top) + var(--safe-bottom)) + var(--hero-bleed) + var(--sky-bleed));
   position: absolute;
   inset: 0;
-  max-height: var(--bay-height);
-  /* Resolve both camera offsets to CSS pixels for resize(). */
-  padding-block: var(--bay-clearance, 0px) var(--scene-inset);
   overflow: hidden;
   background: linear-gradient(var(--bay-sky), #152742 55%);
 }
@@ -204,6 +243,23 @@ onBeforeUnmount(() => {
   background: linear-gradient(transparent, color-mix(in srgb, var(--bg-page) 46%, transparent) 55%, var(--bg-page));
 }
 
+/* Measure the viewport and the unobstructed bay in CSS pixels, independent
+   of the canvas buffer, native scrollbar and animated card position. */
+.bay-viewport {
+  position: absolute;
+  top: var(--sky-bleed);
+  width: 100vw;
+  height: 100svh;
+  visibility: hidden;
+}
+
+.bay-opening {
+  position: absolute;
+  top: var(--safe-top);
+  height: var(--bay-clearance);
+}
+
+.bay-surface,
 .lighthouse-canvas,
 .bay-still,
 .bay-frame,
@@ -214,8 +270,11 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
+.bay-surface {
+  min-height: var(--bay-reserve, 0px);
+}
+
 .lighthouse-canvas {
-  height: var(--bay-height);
   visibility: hidden;
 }
 
@@ -231,44 +290,11 @@ onBeforeUnmount(() => {
   opacity: 0;
 }
 
-.bay-still img {
-  object-fit: cover;
-  object-position: 25% top;
+.bay-still {
+  mask-image: linear-gradient(transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
 }
 
-@media (min-width: 921px) and (max-width: 1400px) {
-  .bay-still img {
-    object-position: 47% top;
-  }
-
-  .bay-still {
-    max-height: 85vw;
-    mask-image: linear-gradient(black 93%, transparent);
-  }
-
-  .lighthouse-scene:has(.bay-still) {
-    background: #152742;
-  }
-}
-
-@media (max-width: 920px) {
-  .bay-still {
-    top: calc(96px + var(--scene-inset) - var(--bay-clearance) * 0.098);
-    background: #152742;
-    height: calc(1.2 * var(--bay-clearance));
-    mask-image: linear-gradient(transparent, black 7%, black 91%, transparent);
-  }
-
-  .bay-still img {
-    /* Match the 34% anchor and scale of the mobile camera. */
-    left: min(34%, calc(var(--bay-clearance) * 0.533));
-    width: auto;
-    max-width: none;
-    transform: translateX(-25%);
-  }
-
-  .lighthouse-scene:has(.bay-still) {
-    background: linear-gradient(var(--bay-sky, #414580) calc(80px + var(--scene-inset)), #152742 calc(80px + var(--scene-inset) + var(--bay-clearance)));
-  }
+.lighthouse-scene:has(.bay-still) {
+  background: linear-gradient(var(--bay-sky) calc(80px + var(--scene-inset)), #152742 calc(80px + var(--scene-inset) + var(--bay-clearance)));
 }
 </style>

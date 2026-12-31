@@ -74,6 +74,9 @@
       :class="{ open: expanded }"
       :aria-hidden="!expanded"
       :inert="!expanded"
+      @transitionrun.self="onDrawerMotion"
+      @transitionend.self="onDrawerMotion"
+      @transitioncancel.self="onDrawerMotion"
     >
       <div class="hud-drawer-inner">
         <div class="hud-divider" aria-hidden="true"></div>
@@ -208,9 +211,14 @@ const emit = defineEmits([
   'toggle-cycle',
   'reset-time',
   'reset-brightness',
+  'drawer-motion',
 ])
 
 const expanded = ref(false)
+
+function onDrawerMotion(event) {
+  if (event.propertyName === 'grid-template-rows') emit('drawer-motion', event.type === 'transitionrun')
+}
 
 // ---- Reusable 3D-safe damped spring for brightness slider ----
 const displayBrightness = ref(props.brightness)
@@ -587,16 +595,16 @@ const onTimeKeyDown = (e) => {
 .hud-card {
   position: relative;
   overflow: hidden;
-  border-radius: 26px;
-  padding: 18px 22px;
+  border-radius: var(--panel-radius);
+  padding: var(--panel-padding);
   background: rgba(18, 26, 46, 0.56);
   backdrop-filter: blur(28px) saturate(155%);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #f6f8ff;
-  transform-origin: 50% calc(100% + 8px);
+  transform-origin: 50% calc(100% + var(--panel-gap) / 2);
   will-change: transform;
   transition:
-    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--tilt-duration) cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     border-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
@@ -637,8 +645,8 @@ const onTimeKeyDown = (e) => {
 }
 
 .hud-icon-badge {
-  width: 44px;
-  height: 44px;
+  width: var(--badge-size);
+  height: var(--badge-size);
   flex-shrink: 0;
   border-radius: 50%;
   display: flex;
@@ -842,19 +850,6 @@ const onTimeKeyDown = (e) => {
 
 .hud-slider--active .hud-slider-thumb {
   transform: scale(1.127);
-}
-
-@media (max-width: 920px) {
-  .hud-card {
-    transform: none !important;
-  }
-}
-
-@media (max-width: 768px) {
-  .hud-card {
-    padding: 16px 18px;
-    border-radius: 22px;
-  }
 }
 
 @media (max-width: 380px) {

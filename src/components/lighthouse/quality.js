@@ -15,7 +15,7 @@ export function createFrameBudget() {
     lastDraw = null
   }
 
-  function due(now) {
+  function due(now, force) {
     if (lastDraw !== null) {
       elapsed += Math.min(now - lastDraw, 100)
       samples++
@@ -34,9 +34,9 @@ export function createFrameBudget() {
         } else goodWindows = 0
       }
     }
-    if (now < deadline - 1) return false
+    if (!force && now < deadline - 1) return false
     const interval = 1000 / profiles[tier].fps
-    deadline = (!deadline || now - deadline >= interval ? now : deadline) + interval
+    deadline = (force || !deadline || now - deadline >= interval ? now : deadline) + interval
     lastDraw = now
     return true
   }

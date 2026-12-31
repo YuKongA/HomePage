@@ -4,6 +4,7 @@
     <header
       class="top-nav-wrap"
       :class="{ scrolled: isScrolled }"
+      :style="layout"
     >
       <div class="top-nav">
         <a href="#top" class="nav-brand" @click="activeSection = ''">
@@ -18,7 +19,7 @@
           <span class="nav-brand-name">YuKongA</span>
         </a>
 
-        <nav ref="navLinksRef" class="nav-links" aria-label="Primary navigation">
+        <nav v-show="layout['--links'] > 0" ref="navLinksRef" class="nav-links" aria-label="Primary navigation">
           <span
             class="nav-active-pill"
             :class="{ visible: navPillVisible, animated: navPillAnimated }"
@@ -55,8 +56,8 @@
     <section
       id="top"
       class="hero-stage"
-      :class="`hero-stage--${atmosphere}`"
-      :style="skyStyle"
+      :class="[`hero-stage--${atmosphere}`, { stacked, moving, 'drawer-moving': drawerMoving }]"
+      :style="[viewportStyle, skyStyle, layout]"
       ref="heroStage"
     >
       <LighthouseScene
@@ -69,33 +70,28 @@
         @visibility="onSceneVisibility"
       />
 
-      <div class="container hero-overlay">
-        <!-- Keep the entire left half pure & unobstructed for the Lighthouse + Bridge + Sunset -->
-        <div class="hero-stage-spacer" aria-hidden="true"></div>
-
-        <!-- Keep glass directly above the canvas for backdrop sampling. -->
+      <div ref="heroOverlay" class="hero-overlay">
         <div class="hero-right-col">
-          <div class="hero-hud-slot">
-            <MiuixHudPanel
-              v-model:lit="lighthouseLit"
-              v-model:brightness="lighthouseBrightness"
-              :default-brightness="DEFAULT_BRIGHTNESS"
-              :hour="sceneHour"
-              :cycling="isCycling"
-              :is-live="isLiveTime"
-              :atmosphere="atmosphere"
-              :card-style="heroCardStyle"
-              :copy="copy.hero.hud"
-              @update:hour="onScrubHour"
-              @toggle-cycle="toggleCycle"
-              @reset-time="resetToCurrentTime"
-              @reset-brightness="resetBrightness"
-            />
-          </div>
+          <MiuixHudPanel
+            v-model:lit="lighthouseLit"
+            v-model:brightness="lighthouseBrightness"
+            :default-brightness="DEFAULT_BRIGHTNESS"
+            :hour="sceneHour"
+            :cycling="isCycling"
+            :is-live="isLiveTime"
+            :atmosphere="atmosphere"
+            :card-style="heroCardStyle"
+            :copy="copy.hero.hud"
+            @update:hour="onScrubHour"
+            @toggle-cycle="toggleCycle"
+            @reset-time="resetToCurrentTime"
+            @reset-brightness="resetBrightness"
+            @drawer-motion="drawerMoving = $event"
+          />
 
           <div class="hero-identity" :style="heroCardStyle">
             <h1 class="hero-name">YuKongA</h1>
-            <p class="hero-tagline">{{ copy.hero.tagline }}</p>
+            <p class="hero-tagline"><span v-for="phrase in copy.hero.tagline" :key="phrase">{{ phrase }}</span></p>
             <div class="hero-cta-row">
               <a
                 href="https://github.com/YuKongA/"
@@ -124,6 +120,7 @@
 
       <a
         href="#miuix"
+        v-show="layout['--cue'] > 0"
         class="scroll-cue"
         :class="{ 'scroll-cue--hidden': isScrolled }"
         :aria-label="copy.hero.scrollHint"
@@ -146,7 +143,7 @@
     <FooterSection :copy="copy.footer" />
   </div>
   <PageScrollbar :label="copy.nav.scrollbar" />
-  <PageCursor />
+  <PageCursor :layout-progress="progress" />
 </template>
 
 <script setup>
@@ -154,6 +151,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MiuixIcon, setThemeMode } from 'miuix-vue'
 import { ChevronForward } from 'miuix-vue/icons'
 import { content } from './data/content'
+import { useHeroLayout } from './heroLayout.js'
+import { viewportStyle } from './heroViewport.js'
 import { isLightHour, sampleDayTheme, sampleSkyStyle } from './data/dayTheme'
 import { fetchLiveStats, mergeLiveStats } from './data/githubStats'
 import LighthouseScene from './components/LighthouseScene.vue'
@@ -206,6 +205,8 @@ let hasManualAccent = false
 
 // Smooth pointer coordinates (-1..1) driving 3D camera parallax & shared hero plane tilt
 const heroStage = ref(null)
+const heroOverlay = ref(null)
+const drawerMoving = ref(false)
 let clientX = 0, clientY = 0, hasPointer = false
 const pointerX = ref(0)
 const pointerY = ref(0)
@@ -219,7 +220,7 @@ const navPillLeft = ref(0)
 const navPillWidth = ref(0)
 const navPillVisible = ref(false)
 const navPillAnimated = ref(false)
-let navResizeObserver = null
+let layoutObserver = null
 
 const setNavLinkRef = (el, id) => {
   if (el) navLinkEls[id] = el
@@ -244,12 +245,17 @@ const updateNavPill = (animate = true) => {
   navPillVisible.value = true
 }
 
+const { progress, layout, stacked, moving } = useHeroLayout()
+const tiltStrength = ref(1)
 const heroCardStyle = computed(() => {
-  const rotY = -6.5 + pointerX.value * 7.5
-  const rotX = 2.0 - pointerY.value * 5.0
-  const tx = pointerX.value * 6
-  const ty = pointerY.value * 4
+  const strength = tiltStrength.value * (1 - layout.value['--stack'])
+  if (!strength) return { transform: 'none', '--tilt-duration': '0s' }
+  const rotY = (-6.5 + pointerX.value * 7.5) * strength
+  const rotX = (2 - pointerY.value * 5) * strength
+  const tx = pointerX.value * 6 * strength
+  const ty = pointerY.value * 4 * strength
   return {
+    '--tilt-duration': progress.value === 0 ? '0.16s' : '0s',
     transform: `perspective(1100px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`,
   }
 })
@@ -370,7 +376,7 @@ const updateHeroPointer = () => {
     const rect = heroStage.value.getBoundingClientRect()
     if (clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom) {
       pointerX.value = ((clientX - rect.left) / rect.width) * 2 - 1
-      pointerY.value = ((clientY - rect.top) / rect.height) * 2 - 1
+      pointerY.value = Math.min(1, (clientY - rect.top) / window.innerHeight) * 2 - 1
       return
     }
   }
@@ -432,6 +438,7 @@ if (iosWebKit) {
 }
 
 const onResize = () => {
+  tiltStrength.value = Math.min(1, window.innerWidth / 1440)
   if (hasPointer && sceneVisible) updateHeroPointer()
   updateNavPill(false)
   if (iosWebKit) {
@@ -448,10 +455,18 @@ onMounted(() => {
   window.addEventListener('blur', onPointerLeave)
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
-  if (navLinksRef.value && typeof ResizeObserver !== 'undefined') {
-    navResizeObserver = new ResizeObserver(onResize)
-    navResizeObserver.observe(navLinksRef.value)
-  }
+  let cardsHeight = 0
+  layoutObserver = new ResizeObserver(entries => {
+    for (const { target, contentRect } of entries) {
+      if (target === navLinksRef.value) updateNavPill(false)
+      else if (cardsHeight !== contentRect.height) {
+        cardsHeight = contentRect.height
+        target.style.setProperty('--cards-height', `${cardsHeight}px`)
+      }
+    }
+  })
+  layoutObserver.observe(navLinksRef.value)
+  layoutObserver.observe(heroOverlay.value)
   clockTimer = window.setInterval(() => {
     if (isLiveTime.value && !isCycling.value) {
       sceneHour.value = getBrowserHour()
@@ -471,8 +486,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('blur', onPointerLeave)
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onResize)
-  navResizeObserver?.disconnect()
-  navResizeObserver = null
+  layoutObserver.disconnect()
 })
 </script>
 
@@ -482,6 +496,12 @@ onBeforeUnmount(() => {
   background: var(--bg-page);
   display: flex;
   flex-direction: column;
+}
+
+.top-nav-wrap,
+.hero-stage {
+  --wide-gutter: clamp(var(--page-gutter), 13vw - 68px, 128px);
+  --hero-gutter: calc(var(--wide-gutter) + (var(--page-gutter) - var(--wide-gutter)) * var(--stack));
 }
 
 /* ---- Morphing Navigation Bar ---- */
@@ -494,11 +514,11 @@ onBeforeUnmount(() => {
   right: 0;
   z-index: 50;
   --nav-gap: 16px;
-  --nav-gutter: var(--page-gutter);
+  --nav-gutter: var(--hero-gutter);
   padding: calc(var(--nav-gap) - 12px) max(var(--nav-gutter), var(--safe-right))
     var(--nav-gap) max(var(--nav-gutter), var(--safe-left));
   pointer-events: none;
-  transition: padding 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+  transition: padding-block 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .top-nav-wrap.scrolled {
@@ -580,9 +600,14 @@ onBeforeUnmount(() => {
 
 .nav-links {
   position: relative;
+  opacity: var(--links);
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+.nav-links:has(:focus-visible) {
+  opacity: 1;
 }
 
 .nav-active-pill {
@@ -655,7 +680,7 @@ onBeforeUnmount(() => {
 }
 
 .top-nav-wrap.scrolled .nav-sep {
-  opacity: 0.16;
+  opacity: calc(0.16 * var(--links));
 }
 
 .nav-tool-btn {
@@ -695,10 +720,18 @@ onBeforeUnmount(() => {
 
 /* ---- HERO STAGE ---- */
 .hero-stage {
-  --hero-bleed: 96px;
+  --bay-clearance: clamp(280px, 76vw, clamp(480px, 64svh, 800px));
+  --stack-room: max(var(--split-width) - 100vw, var(--split-ratio) * 100svh - 100vw);
+  --hero-bleed: clamp(84px, 96px - var(--stack-room) * 0.1, 96px);
   --scene-height: 100svh;
   --sky-bleed: 0px;
   --scene-inset: calc(var(--safe-top) + var(--sky-bleed));
+  --side: calc(1 - var(--stack));
+  --panel-padding: calc(16px + clamp(0px, 0.4vw - 4px, 2px) * var(--side))
+    calc(18px + clamp(0px, 0.8vw - 8px, 4px) * var(--side));
+  --panel-radius: calc(22px + clamp(0px, 0.8vw - 8px, 4px) * var(--side));
+  --panel-gap: calc(16px - clamp(0px, 7px - 0.5vw, 2px) * var(--side));
+  --badge-size: calc(44px - clamp(0px, 12px - 0.8vw, 4px) * var(--side));
   position: relative;
   margin-top: calc(-1 * var(--sky-bleed));
   min-height: calc(var(--scene-height) + var(--hero-bleed) + var(--sky-bleed));
@@ -706,7 +739,25 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   overflow: hidden;
-  padding: calc(96px + var(--safe-top)) 0 calc(64px + var(--safe-bottom) + var(--hero-bleed));
+  --wide-top: clamp(76px, 13svh, 96px);
+  --wide-bottom: clamp(20px, 10svh - 28px, 64px);
+  --stack-top: 80px;
+  --stack-bottom: 28px;
+  padding-top: var(--scene-inset);
+  --panel-bottom: calc(var(--wide-bottom) * var(--side) + var(--stack-bottom) * var(--stack));
+  padding-bottom: calc(var(--panel-bottom) + var(--safe-bottom) + var(--hero-bleed));
+}
+
+/* Keep one drawing buffer through a height transition. At rest the scene
+   only renders the actual hero, including its fade into the next section. */
+.hero-stage:is(.moving, .drawer-moving) {
+  --reserve-space: calc(var(--wide-top) + var(--wide-bottom));
+  --bay-reserve: calc(var(--reserve-space) + 480px + var(--scene-inset) + var(--safe-bottom) + var(--hero-bleed));
+}
+
+.hero-stage.moving,
+.hero-stage.stacked.drawer-moving {
+  --reserve-space: calc(var(--bay-clearance) + var(--stack-top) + var(--stack-bottom));
 }
 
 /* Protect the navigation without tinting the sun, ridges or water. */
@@ -727,40 +778,56 @@ onBeforeUnmount(() => {
 .hero-overlay {
   position: relative;
   z-index: 3;
-  min-height: calc(100svh - 170px);
-  display: grid;
-  /* Keep the moon and the centre of its reflection outside the drawer. */
-  max-width: 1320px;
-  grid-template-columns: minmax(0, 1fr) clamp(340px, 32vw, 440px);
-  align-items: center;
-  gap: clamp(24px, 4vw, 56px);
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  --left: max(var(--page-gutter), var(--safe-left));
+  --right: max(var(--page-gutter), var(--safe-right));
+  --available: calc(100% - var(--left) - var(--right));
+  /* Resolve constraints at the endpoints. Clamping the moving box would
+     make one axis stop while the other is still travelling. */
+  --wide-width: min(var(--available), 440px);
+  --stack-width: min(var(--available), clamp(520px, 72vw, 640px));
+  --wide-inset: min(max(var(--wide-gutter), 50vw - 624px, var(--right)), 100% - var(--left) - var(--wide-width));
+  --stack-inset: calc(var(--right) + (var(--available) - var(--stack-width)) / 2);
+  --free: calc(100svh - var(--safe-top) - var(--safe-bottom) - var(--cards-height, 100svh));
+  --wide-y: max(var(--wide-top), (var(--free) + var(--wide-top) - var(--wide-bottom)) / 2);
+  --stack-y: max(var(--stack-top) + var(--bay-clearance), var(--free) - var(--stack-bottom));
+  --inset: calc(var(--wide-inset) * var(--side) + var(--stack-inset) * var(--stack));
+  --y: calc(var(--wide-y) * var(--side) + var(--stack-y) * var(--stack));
+  /* At either endpoint the stage min-height already covers spare space.
+     Keep drawer growth independent of the previous frame's card height. */
+  transform: translate3d(calc(-1 * var(--inset)), var(--y), 0);
+  margin-bottom: var(--wide-top);
+}
+
+.stacked .hero-overlay {
+  margin-bottom: calc(var(--stack-top) + var(--bay-clearance));
+}
+
+.moving .hero-overlay {
+  margin-bottom: var(--y);
 }
 
 .hero-right-col {
+  flex: none;
+  width: calc(var(--wide-width) * var(--side) + var(--stack-width) * var(--stack));
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 16px;
-}
-
-.hero-hud-slot {
-  width: 100%;
-  max-width: 460px;
+  gap: var(--panel-gap);
 }
 
 .hero-identity {
-  width: 100%;
-  max-width: 460px;
-  padding: 18px 22px;
-  border-radius: 26px;
+  padding: var(--panel-padding);
+  border-radius: var(--panel-radius);
   background: rgba(18, 26, 46, 0.56);
   backdrop-filter: blur(28px) saturate(155%);
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #f6f8ff;
-  transform-origin: 50% -8px;
+  transform-origin: 50% calc(var(--panel-gap) / -2);
   will-change: transform;
   transition:
-    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--tilt-duration) cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     border-color 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
@@ -781,9 +848,20 @@ onBeforeUnmount(() => {
 
 .hero-tagline {
   margin-top: 8px;
+  text-wrap: balance;
   font-size: var(--fs-body);
   line-height: 1.55;
   opacity: 0.88;
+}
+
+/* Keep the English introduction on two balanced lines as the cards widen. */
+.hero-tagline:lang(en) {
+  max-width: 400px;
+}
+
+.hero-tagline:lang(zh) span {
+  display: inline-block;
+  max-width: 100%;
 }
 
 .hero-cta-row {
@@ -812,8 +890,11 @@ onBeforeUnmount(() => {
   height: 44px;
   border-radius: 50%;
   color: #f4f7ff;
-  opacity: 0.85;
-  transition: opacity 0.2s ease-out;
+  opacity: calc(0.85 * var(--cue));
+}
+
+.scroll-cue:focus-visible {
+  opacity: 1;
 }
 
 .scroll-cue--hidden:not(:focus-visible) {
@@ -839,7 +920,7 @@ onBeforeUnmount(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .scroll-cue:hover {
-    opacity: 1;
+    opacity: var(--cue);
   }
 }
 
@@ -854,64 +935,26 @@ onBeforeUnmount(() => {
   scroll-margin-top: 16px;
 }
 
-@media (max-width: 920px) {
-  .nav-links,
-  .nav-sep {
-    display: none;
+/* A single resize can land on a phone width before the links fade out. */
+@media (max-width: 575px) {
+  .nav-links {
+    min-width: 0;
+    overflow: hidden;
   }
+}
 
-  .top-nav-wrap.scrolled .top-nav {
-    max-width: 100%;
-  }
-
-  .hero-stage {
-    --hero-bleed: 84px;
-    --bay-clearance: clamp(280px, 76vw, 480px);
-    padding: calc(80px + var(--scene-inset)) 0 calc(28px + var(--safe-bottom) + var(--hero-bleed));
-  }
-
-  .hero-stage-spacer {
-    display: none;
-  }
-
-  .hero-overlay {
-    grid-template-columns: 1fr;
-    /* Reserve the bay first. On short screens grow the page, not over the tower. */
-    padding-top: var(--bay-clearance);
-    min-height: calc(100svh - 108px - var(--safe-top) - var(--safe-bottom));
-    align-content: end;
-    gap: 16px;
-  }
-
-  .hero-right-col {
-    align-items: stretch;
-  }
-
-  .hero-hud-slot {
-    max-width: 100%;
-  }
-
-  .hero-identity {
-    max-width: 100%;
-    border-radius: 22px;
-    transform: none !important;
-  }
-
+@media (max-height: 655px) {
   .scroll-cue {
     display: none;
   }
 }
 
-/* In portrait Safari the translucent toolbar can cover document content
-   beyond even 100lvh while reporting zero insets. Extend only the scenery,
-   keeping controls in the small viewport and the camera stable on scroll. */
+/* Extend the scenery under Safari's translucent toolbars without moving
+   the controls. Limit the extra water in a split-screen iPad window. */
 @supports (-webkit-touch-callout: none) {
-  @media (max-width: 920px) and (orientation: portrait) and (display-mode: browser) {
-    .hero-stage {
-      /* Render extra sky above the scroll origin without moving the tower,
-         controls or the following section. Never double a reported inset. */
+  @media (orientation: portrait) and (display-mode: browser) {
+    .hero-stage.stacked {
       --sky-bleed: clamp(0px, var(--screen-height, 100svh) - 100svh, 72px - var(--safe-top));
-      /* Bound the extra water in a split-screen or floating iPad window. */
       --scene-height: clamp(100lvh, var(--screen-height, 100lvh), 100svh + 224px);
     }
   }

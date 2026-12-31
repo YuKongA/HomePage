@@ -1,5 +1,5 @@
 <template>
-  <div class="page-root">
+  <div id="page" class="page-root">
     <!-- Morphing Navigation Bar: open transparent header at top -> compact floating glass dock on scroll -->
     <header
       class="top-nav-wrap"
@@ -146,6 +146,7 @@
 
     <FooterSection :copy="copy.footer" />
   </div>
+  <PageScrollbar :label="copy.nav.scrollbar" />
 </template>
 
 <script setup>
@@ -161,6 +162,7 @@ import MiuixShowcase from './components/MiuixShowcase.vue'
 import ProjectsSection from './components/ProjectsSection.vue'
 import ContributionsSection from './components/ContributionsSection.vue'
 import FooterSection from './components/FooterSection.vue'
+import PageScrollbar from './components/PageScrollbar.vue'
 
 const lang = ref('zh')
 const liveStats = ref(null)

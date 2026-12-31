@@ -1,6 +1,7 @@
 export const content = {
   zh: {
     nav: {
+      scrollbar: '页面滚动条',
       miuix: 'Miuix',
       projects: '个人项目',
       contributions: '开源贡献',
@@ -201,6 +202,7 @@ export const content = {
   },
   en: {
     nav: {
+      scrollbar: 'Page scroll',
       miuix: 'Miuix',
       projects: 'Projects',
       contributions: 'Open Source',

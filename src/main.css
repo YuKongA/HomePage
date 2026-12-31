@@ -114,6 +114,16 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Only the root scrollbar is replaced. Nested scroll areas stay native. */
+html.has-page-scrollbar {
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
+html.has-page-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 body {
   background: var(--bg-page);
   color: var(--text-primary);

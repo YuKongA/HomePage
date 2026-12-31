@@ -56,14 +56,17 @@ export function createSky(uniforms, skyAtlas) {
     const top = layer.g
     const bottom = layer.b
     const core = layer.a
+    const fringe = float(1.0).sub(core.mul(0.72))
     const duskTint = mix(vec3(0.94, 0.66, 0.76), vec3(0.57, 0.49, 0.71), smoothstep(0.06, 0.30, h))
       .add(vec3(0.105, 0.087, 0.031).mul(bottom).mul(float(0.45).add(halo)))
+      .add(keyColor.mul(fringe).mul(halo).mul(0.08))
       .sub(core.mul(0.041))
     const moonTint = vec3(0.154, 0.211, 0.37)
-      .add(keyColor.mul(top.mul(0.055).add(halo.mul(0.21))))
+      .add(keyColor.mul(top.mul(0.055).add(halo.mul(float(0.19).add(fringe.mul(0.09))))))
       .sub(core.mul(0.036))
     const daylight = vec3(0.88, 0.935, 0.99)
       .add(top.mul(0.096))
+      .add(keyColor.mul(fringe).mul(halo).mul(0.10))
       .sub(vec3(0.104, 0.071, 0.025).mul(bottom).mul(core))
     const tint = mix(mix(duskTint, moonTint, night), daylight, day)
       .add(dawn.mul(vec3(-0.05, 0.075, 0.107)))
@@ -72,7 +75,7 @@ export function createSky(uniforms, skyAtlas) {
 
   const stars = Fn(([grid, px]) => {
     const cell = floor(grid)
-    const result = float(0.0).toVar()
+    const result = vec3(0.0).toVar()
     If(cell.y.greaterThanEqual(0.0).and(cell.y.lessThan(96.0)), () => {
       const tx = clamp(int(mod(cell.x.add(192.0), 384.0)), 0, 383)
       const ty = clamp(int(cell.y.add(288.0)), 288, 383)
@@ -90,20 +93,29 @@ export function createSky(uniforms, skyAtlas) {
         const point = float(1.0).sub(smoothstep(0.05, size, d))
         const glint = guide.mul(float(1.0).sub(smoothstep(0.0, 0.68, min(delta.x, delta.y)))).mul(max(0.0, float(1.0).sub(d.div(3.3))))
         const visibility = mix(smoothstep(0.69, 0.97, star.b), float(1.0), night)
-        result.assign(point.add(bright.mul(0.16).mul(exp(d.mul(-0.72)))).add(glint.mul(0.31)).mul(strength).mul(pulse).mul(visibility))
+        // Subtle spectral tint (cool blue-white -> silver -> warm cream) from existing star.a seed.
+        const spectral = mix(
+          mix(vec3(0.84, 0.92, 1.0), vec3(0.96, 0.98, 1.0), smoothstep(0.12, 0.55, star.a)),
+          vec3(1.0, 0.92, 0.80),
+          smoothstep(0.72, 0.96, star.a),
+        )
+        const intensity = point.add(bright.mul(0.16).mul(exp(d.mul(-0.72)))).add(glint.mul(0.31)).mul(strength).mul(pulse).mul(visibility)
+        result.assign(spectral.mul(intensity))
       })
     })
     return result
   })
 
-  const moonSurface = Fn(([uv]) => {
-    // Broad lunar maria with stepped edges to match the voxel sky.
-    const q = floor(uv.mul(13.0)).div(13.0)
-    const maria = smoothstep(0.09, 0.31, length(q.sub(vec2(-0.32, 0.36))))
-      .mul(smoothstep(0.12, 0.32, length(q.sub(vec2(-0.57, 0.09)))))
-      .mul(smoothstep(0.07, 0.24, length(q.sub(vec2(0.19, 0.42)))))
-      .mul(smoothstep(0.03, 0.18, length(q.sub(vec2(0.46, -0.16)))))
-    return float(0.9).add(maria.mul(0.1)).sub(dot(uv, uv).mul(0.09)).sub(uv.x.mul(0.04))
+  // Quantized pixel-art lunar maria aligned 1:1 with the 12×12 stepped moon silhouette.
+  const moonSurface = Fn(([q]) => {
+    const maria = smoothstep(0.14, 0.34, length(q.sub(vec2(-0.30, 0.34))))
+      .mul(smoothstep(0.14, 0.34, length(q.sub(vec2(-0.52, 0.06)))))
+      .mul(smoothstep(0.10, 0.28, length(q.sub(vec2(0.22, 0.38)))))
+      .mul(smoothstep(0.08, 0.24, length(q.sub(vec2(0.42, -0.18)))))
+      .mul(smoothstep(0.08, 0.22, length(q.sub(vec2(-0.10, -0.34)))))
+    const sea = mix(vec3(0.68, 0.77, 0.92), vec3(0.92, 0.96, 1.0), maria)
+    const limb = float(1.0).sub(dot(q, q).mul(0.13)).sub(q.x.mul(0.055))
+    return sea.mul(limb)
   })
 
   const material = new THREE.NodeMaterial()
@@ -152,11 +164,12 @@ export function createSky(uniforms, skyAtlas) {
     const starGrid = p.mul(96.0).toVar()
     const starPx = max(fwidth(starGrid), vec2(1e-4)).toVar()
 
-    const clearSun = mix(float(1.0), smoothstep(sunRadius.add(0.004), sunRadius.add(0.097), sunAngle), sunVis)
-    const clearMoon = mix(float(1.0), smoothstep(moonRadius.add(0.004), moonRadius.add(0.097), moonAngle), moonVis)
-    const openSky = smoothstep(0.014, 0.089, h).mul(clearSun).mul(clearMoon)
-    // Thin out scattered fragments first, keeping a few substantial banks.
-    const cirrus = openSky.mul(float(0.5).sub(night.mul(0.19)).sub(day.mul(0.12)))
+    const clearSun = mix(float(1.0), smoothstep(sunRadius.add(0.002), sunRadius.add(0.068), sunAngle), sunVis)
+    const clearMoon = mix(float(1.0), smoothstep(moonRadius.add(0.002), moonRadius.add(0.062), moonAngle), moonVis)
+    const clearDisc = clearSun.mul(clearMoon)
+    const openSky = smoothstep(0.014, 0.089, h).mul(clearDisc)
+    // Thin out scattered fragments first; let soft high cirrus veil gently near the halo instead of cutting a hard hole.
+    const cirrus = smoothstep(0.014, 0.089, h).mul(float(0.28).add(clearDisc.mul(0.72))).mul(float(0.5).sub(night.mul(0.19)).sub(day.mul(0.12)))
     const cloud = openSky.mul(float(0.79).sub(night.mul(0.31)).add(day.mul(0.08))).mul(mix(float(1.0), smoothstep(0.24, 0.57, mid.r), night))
     const wisp = openSky.mul(float(0.65).sub(night.mul(0.47)).sub(day.mul(0.24))).mul(mix(float(1.0), smoothstep(0.22, 0.54, lowBank.r), day))
 
@@ -170,21 +183,28 @@ export function createSky(uniforms, skyAtlas) {
       visible.mulAssign(smoothstep(float(0.055).sub(night.mul(0.033)), float(0.219).sub(night.mul(0.096)), h))
       visible.mulAssign(mix(float(1.0), smoothstep(sunRadius.add(0.018), sunRadius.add(0.16), sunAngle), sunVis))
       visible.mulAssign(mix(float(1.0), smoothstep(moonRadius.add(0.018), moonRadius.add(0.16), moonAngle), moonVis))
-      c.addAssign(vec3(0.95, 0.97, 1.0).mul(stars(starGrid, starPx)).mul(visible).mul(float(1.0).sub(day)))
+      c.addAssign(stars(starGrid, starPx).mul(visible).mul(float(1.0).sub(day)))
     })
 
-    // Separate sun and moon discs so they rise/set independently without morphing.
-    If(sunVis.greaterThan(0.001).and(sunAngle.lessThan(sunRadius.add(0.002))), () => {
-      const sunDisc = mix(vec3(1.0, 0.984, 0.81), vec3(1.0, 0.997, 0.947), day)
-      const sunEdge = float(1.0).sub(smoothstep(sunRadius.sub(0.0009), sunRadius.add(0.0009), sunAngle))
-      c.assign(mix(c, sunDisc, sunEdge.mul(sunVis)))
+    // Separate pixel-art sun (14×14) and moon (12×12) stepped discs harmonized with the pixel clouds & mountains.
+    If(sunVis.greaterThan(0.001).and(sunAngle.lessThan(sunRadius.mul(1.12))), () => {
+      const tangent = normalize(cross(sunPos, vec3(0.0, 1.0, 0.0)))
+      const local = vec2(dot(direction, tangent), dot(direction, cross(tangent, sunPos))).div(sunRadius)
+      const q = floor(local.mul(7.0)).add(0.5).div(7.0)
+      const qr = length(q)
+      const sunMask = step(qr, float(0.985))
+      // Luminous pixel sun: continuous subtle limb warmth instead of hard concentric bullseye rings.
+      const center = mix(vec3(1.0, 0.992, 0.88), vec3(1.0, 0.998, 0.96), day)
+      const edge = mix(vec3(1.0, 0.92, 0.74), vec3(1.0, 0.985, 0.90), day)
+      const sunDisc = mix(center, edge, smoothstep(0.35, 1.0, qr.mul(qr)))
+      c.assign(mix(c, sunDisc, sunMask.mul(sunVis)))
     })
-    If(moonVis.greaterThan(0.001).and(moonAngle.lessThan(moonRadius.add(0.002))), () => {
+    If(moonVis.greaterThan(0.001).and(moonAngle.lessThan(moonRadius.mul(1.12))), () => {
       const tangent = normalize(cross(moonPos, vec3(0.0, 1.0, 0.0)))
       const local = vec2(dot(direction, tangent), dot(direction, cross(tangent, moonPos))).div(moonRadius)
-      const moonDisc = vec3(0.88, 0.947, 1.0).mul(moonSurface(local))
-      const moonEdge = float(1.0).sub(smoothstep(moonRadius.sub(0.0009), moonRadius.add(0.0009), moonAngle))
-      c.assign(mix(c, moonDisc, moonEdge.mul(moonVis)))
+      const q = floor(local.mul(6.0)).add(0.5).div(6.0)
+      const moonMask = step(length(q), float(0.985))
+      c.assign(mix(c, moonSurface(q), moonMask.mul(moonVis)))
     })
 
     c.assign(cloudLight(c, high, cirrus, halo, h))

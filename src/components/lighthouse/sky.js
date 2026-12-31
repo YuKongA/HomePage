@@ -44,7 +44,7 @@ export function createSky(uniforms, skyAtlas) {
     // wraps in texture space, independently of the camera's own movement.
     const offset = cameraPosition.sub(eye)
     const at = p.add(offset.xy.add(p.mul(offset.z)).div(depth))
-    const cell = at.mul(vec2(84.0, 148.0)).add(vec2(float(192.0).sub(time.mul(speed)), 0.0))
+    const cell = at.mul(vec2(112.0, 148.0)).add(vec2(float(192.0).sub(time.mul(speed)), 0.0))
     // Keep flat pixel interiors; filter only the boundary of a moving step.
     const pixel = min(fwidth(cell), vec2(1.0))
     const uvBase = floor(cell).add(0.5).add(smoothstep(vec2(1.0).sub(pixel), vec2(1.0), fract(cell)))

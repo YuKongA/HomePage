@@ -22,8 +22,16 @@ const rows = [
 // internal walls show through the lettering when the view moves.
 function lettering() {
   const positions = [], normals = [], indices = []
-  const width = rows[0].length + .5
-  const height = rows.length + .5
+  // Alternate a 3/4-cell core and a 1/4-cell shared strip. Filling the strips
+  // on both sides gives a 1.25-cell stroke, including at diagonal joins.
+  const width = rows[0].length + .75
+  const height = rows.length + .75
+  const edge = i => Math.floor(i / 2) + (i % 2) * .25
+  const filled = (x, y) => {
+    const col = Math.floor(x / 2), row = Math.floor(y / 2)
+    const ink = line => line?.[col] === '#' || (x % 2 === 0 && line?.[col - 1] === '#')
+    return ink(rows[row]) || (y % 2 === 0 && ink(rows[row - 1]))
+  }
   function quad(a, b, c, d, nx, ny, nz) {
     const i = positions.length / 3
     for (const [x, y, z] of [a, b, c, d]) {
@@ -32,16 +40,17 @@ function lettering() {
     }
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
-  for (const [y, row] of rows.entries()) {
-    for (let x = 0; x < row.length; x++) {
-      if (row[x] !== '#') continue
-      const a = [x, y, 0], b = [x, y + 1, 0], c = [x + 1, y + 1, 0], d = [x + 1, y, 0]
-      const back = ([u, v]) => [u, v, 1]
+  const back = ([u, v]) => [u, v, 1]
+  for (let y = 0; y <= rows.length * 2; y++) {
+    for (let x = 0; x <= rows[0].length * 2; x++) {
+      if (!filled(x, y)) continue
+      const left = edge(x), right = edge(x + 1), top = edge(y), bottom = edge(y + 1)
+      const a = [left, top, 0], b = [left, bottom, 0], c = [right, bottom, 0], d = [right, top, 0]
       quad(a, b, c, d, 0, 0, 1)
-      if (row[x - 1] !== '#') quad(b, a, back(a), back(b), -1, 0, 0)
-      if (row[x + 1] !== '#') quad(d, c, back(c), back(d), 1, 0, 0)
-      if (rows[y - 1]?.[x] !== '#') quad(a, d, back(d), back(a), 0, 1, 0)
-      if (rows[y + 1]?.[x] !== '#') quad(c, b, back(b), back(c), 0, -1, 0)
+      if (!filled(x - 1, y)) quad(b, a, back(a), back(b), -1, 0, 0)
+      if (!filled(x + 1, y)) quad(d, c, back(c), back(d), 1, 0, 0)
+      if (!filled(x, y - 1)) quad(a, d, back(d), back(a), 0, 1, 0)
+      if (!filled(x, y + 1)) quad(c, b, back(b), back(c), 0, -1, 0)
     }
   }
   const geometry = new THREE.BufferGeometry()

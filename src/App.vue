@@ -335,6 +335,9 @@ onBeforeUnmount(() => {
   --stack-room: max(var(--split-width) - 100vw, var(--split-ratio) * 100svh - 100vw);
   --hero-bleed: clamp(84px, 96px - var(--stack-room) * 0.1, 96px);
   --scene-height: 100svh;
+  /* Match the canvas's stable viewport. Retracting browser controls can
+     change the live inset without resizing the heading or the canvas. */
+  --safe-bottom: env(safe-area-max-inset-bottom, env(safe-area-inset-bottom, 0px));
   --sky-bleed: 0px;
   --scene-inset: calc(var(--safe-top) + var(--sky-bleed));
   --side: calc(1 - var(--stack));
@@ -419,7 +422,7 @@ onBeforeUnmount(() => {
 
 .hero-name {
   width: min(100%, 5em);
-  aspect-ratio: 37.5 / 9.5;
+  aspect-ratio: 37.75 / 9.75;
   color: color-mix(in srgb, #fff1d9, #f6fcff calc(100% * var(--nav-shade)));
   font-size: var(--fs-hero);
   font-weight: 400;
@@ -436,6 +439,11 @@ onBeforeUnmount(() => {
     color: transparent;
     text-shadow: none;
   }
+}
+
+.hero-tagline,
+.hero-ext-link {
+  -webkit-text-stroke-width: calc(0.1em / 12);
 }
 
 .hero-tagline {

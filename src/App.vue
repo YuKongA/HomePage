@@ -147,6 +147,7 @@
     <FooterSection :copy="copy.footer" />
   </div>
   <PageScrollbar :label="copy.nav.scrollbar" />
+  <PageCursor />
 </template>
 
 <script setup>
@@ -163,6 +164,7 @@ import ProjectsSection from './components/ProjectsSection.vue'
 import ContributionsSection from './components/ContributionsSection.vue'
 import FooterSection from './components/FooterSection.vue'
 import PageScrollbar from './components/PageScrollbar.vue'
+import PageCursor from './components/PageCursor.vue'
 
 const lang = ref('zh')
 const liveStats = ref(null)
@@ -534,6 +536,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 9px;
   padding-right: 4px;
+  border-radius: var(--radius-pill);
   font-weight: 650;
   font-size: var(--fs-body);
   letter-spacing: -0.01em;

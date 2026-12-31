@@ -14,6 +14,7 @@
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
+    @lostpointercapture="onPointerCancel"
     @pointerleave="onPointerLeave"
     @keydown.space.prevent="toggle"
     @keydown.enter.prevent="toggle"

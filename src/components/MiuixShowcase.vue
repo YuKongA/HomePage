@@ -141,7 +141,7 @@
         <article class="surface-card bento-card bento-symbols">
           <div class="symbols-stage">
             <div class="symbols-grid">
-              <div v-for="item in renderedSymbols" :key="item.name" class="symbol-cell" :title="item.name">
+              <div v-for="item in renderedSymbols" :key="item.name" class="symbol-cell">
                 <svg
                   class="variable-symbol-svg"
                   :viewBox="`0 0 ${item.vw} ${item.vh}`"
@@ -669,12 +669,6 @@ const renderedSymbols = computed(() => {
   align-items: center;
   justify-content: center;
   color: var(--text-primary);
-  transition: background-color 0.18s ease, color 0.18s ease;
-}
-
-.symbol-cell:hover {
-  background: var(--surface-subtle-hover);
-  color: var(--accent);
 }
 
 .variable-symbol-svg {

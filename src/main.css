@@ -125,6 +125,8 @@ html.has-page-scrollbar::-webkit-scrollbar {
 }
 
 body {
+  -webkit-user-select: none;
+  user-select: none;
   background: var(--bg-page);
   color: var(--text-primary);
   font-size: var(--fs-body);
@@ -204,7 +206,7 @@ img {
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
-  transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.14s ease;
+  transition: opacity 0.18s ease, transform 0.14s ease;
 }
 
 .action-btn:active {
@@ -212,8 +214,8 @@ img {
 }
 
 .action-btn--primary {
-  background: var(--accent-fill);
-  color: #ffffff;
+  background: var(--accent);
+  color: #fff;
 }
 
 .action-btn--primary:hover {
@@ -292,14 +294,45 @@ html.is-keyboard-nav [role='slider']:focus-visible {
   outline-offset: 2px;
 }
 
-/* Allow native vertical page scrolling when a touch gesture starts on a horizontal slider */
-.m-slider--horizontal {
+.m-slider {
+  --m-color-slider-key-point-foreground: color-mix(in srgb, var(--accent) 55%, white);
+}
+
+/* Paint the disc inside a full-height end cap to keep both on the same pixel grid. */
+.hud-slider, .m-slider--horizontal {
+  --track-height: 28px;
+  --thumb-inset: 0.14;
+  height: var(--track-height);
   touch-action: pan-y;
 }
 
-/* Drive switch active fill via CSS layer so accent transitions stay in exact lockstep
-   with :root @property --m-color-primary and sliders (avoiding motion-v stale color snapshots
-   and double-transition lag during automatic day/night toggles). */
+.hud-slider-thumb, .m-slider--horizontal:not(.m-slider--disabled) .m-slider__thumb {
+  background: radial-gradient(circle closest-side,
+    var(--m-color-on-primary, #fff) calc(100% - 200% * var(--thumb-inset) - 0.5px),
+    transparent calc(100% - 200% * var(--thumb-inset) + 0.5px));
+  transform-origin: center;
+}
+
+@media (forced-colors: active) {
+  .hud-slider-thumb::before, .m-slider--horizontal .m-slider__thumb::before {
+    content: '';
+    position: absolute;
+    inset: calc(100% * var(--thumb-inset));
+    border-radius: 50%;
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+}
+
+/* Miuix supplies inline bounds for the inner disc, not the end cap. */
+.m-slider--horizontal:not(.m-slider--disabled) .m-slider__thumb {
+  top: 0 !important;
+  width: var(--track-height) !important;
+  height: 100% !important;
+  margin-left: calc(-1 * var(--track-height) * var(--thumb-inset));
+}
+
+/* Share the slider's live accent instead of animating a second colour snapshot. */
 .m-switch {
   background-color: var(--m-color-secondary) !important;
   transition: background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1);

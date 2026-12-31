@@ -112,6 +112,7 @@
             @pointermove="onBrightMove"
             @pointerup="onBrightUp"
             @pointercancel="onBrightUp"
+            @lostpointercapture="onBrightUp"
             @pointerleave="brightThumbHover = false"
             @keydown="onBrightKeyDown"
           >
@@ -169,6 +170,7 @@
             @pointermove="onTimeMove"
             @pointerup="onTimeUp"
             @pointercancel="onTimeUp"
+            @lostpointercapture="onTimeUp"
             @pointerleave="timeThumbHover = false"
             @keydown="onTimeKeyDown"
           >
@@ -470,7 +472,7 @@ const onBrightUp = (e) => {
   if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
     e.currentTarget.releasePointerCapture(e.pointerId)
   }
-  brightThumbHover.value = isPointerOnThumb(brightTrackRef.value, e, normalizedBrightness.value)
+  brightThumbHover.value = e.type === 'pointerup' && isPointerOnThumb(brightTrackRef.value, e, normalizedBrightness.value)
 }
 
 const onBrightKeyDown = (e) => {
@@ -561,7 +563,7 @@ const onTimeUp = (e) => {
   if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
     e.currentTarget.releasePointerCapture(e.pointerId)
   }
-  timeThumbHover.value = isPointerOnThumb(timeTrackRef.value, e, normalizedHour.value)
+  timeThumbHover.value = e.type === 'pointerup' && isPointerOnThumb(timeTrackRef.value, e, normalizedHour.value)
 }
 
 const onTimeKeyDown = (e) => {
@@ -806,17 +808,14 @@ const onTimeKeyDown = (e) => {
   white-space: nowrap;
 }
 
-/* 3D-safe Miuix pill slider: 28px track + 20px centered thumb matching MiuixSwitch */
 .hud-slider {
   position: relative;
   width: 100%;
-  height: 28px;
   border-radius: 9999px;
   background: var(--m-color-slider-background);
   overflow: hidden;
   cursor: pointer;
   user-select: none;
-  touch-action: pan-y;
   transition: background-color 0.45s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -825,7 +824,7 @@ const onTimeKeyDown = (e) => {
   top: 0;
   bottom: 0;
   left: 0;
-  width: calc(28px + (100% - 28px) * var(--p));
+  width: calc(var(--track-height) + (100% - var(--track-height)) * var(--p));
   border-radius: 9999px;
   background: var(--m-color-primary, var(--accent));
   pointer-events: none;
@@ -833,12 +832,10 @@ const onTimeKeyDown = (e) => {
 
 .hud-slider-thumb {
   position: absolute;
-  top: 4px;
-  left: calc(4px + (100% - 28px) * var(--p));
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--m-color-on-primary, #ffffff);
+  top: 0;
+  left: calc((100% - var(--track-height)) * var(--p));
+  width: var(--track-height);
+  height: 100%;
   pointer-events: none;
   transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

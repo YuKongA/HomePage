@@ -171,6 +171,11 @@ onBeforeUnmount(() => {
   opacity: 0.85;
 }
 
+.page-scrollbar.dragging .page-scrollbar-thumb {
+  width: 10px;
+  opacity: 0.95;
+}
+
 .page-scrollbar:focus-visible .page-scrollbar-thumb {
   outline: 2px solid var(--accent-fill);
   outline-offset: 1px;

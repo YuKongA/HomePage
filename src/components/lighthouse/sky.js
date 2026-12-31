@@ -145,9 +145,10 @@ export function createSky(uniforms, skyAtlas) {
 
     // Compute cloud layers & star derivatives in uniform control flow (.toVar() prevents TSL
     // from inlining fwidth() into non-uniform If branches, which breaks quad derivatives on Vulkan/Linux).
-    const high = bank(p, float(0.0), float(510.0), float(0.081)).toVar()
-    const mid = bank(p, float(1.0), float(276.0), float(0.148)).toVar()
-    const lowBank = bank(p, float(2.0), float(152.0), float(0.234)).toVar()
+    // Cloud depths sit strictly beyond the farthest mountain range for monotonic depth parallax.
+    const high = bank(p, float(0.0), float(900.0), float(0.081)).toVar()
+    const mid = bank(p, float(1.0), float(420.0), float(0.148)).toVar()
+    const lowBank = bank(p, float(2.0), float(230.0), float(0.234)).toVar()
     const starGrid = p.mul(96.0).toVar()
     const starPx = max(fwidth(starGrid), vec2(1e-4)).toVar()
 

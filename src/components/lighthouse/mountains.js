@@ -1,16 +1,16 @@
 import * as THREE from 'three/webgpu'
 import {
   Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
-  dot, exp, float, max, mix, normalize, positionLocal, select, smoothstep,
+  clamp, dot, exp, float, max, mix, normalize, positionLocal, select, smoothstep,
   varying, vec3, vec4,
 } from 'three/tsl'
-import { eyeBounds, ridgePoint } from './view.js'
+import { eyeBounds, origin, ridgePoint } from './view.js'
 
 // Crest control points in the calibrated 1600 × 900 view. The lower, nearer
 // ridges split around the inlet. Only the high range crosses the whole valley.
 const ranges = [
   {
-    depth: 112, thickness: 27, step: 9,
+    depth: 112, thickness: 27, step: 6, terraceScale: 0.0052,
     crest: [
       [-1300, 185], [-80, 262], [52, 275], [102, 217], [170, 265], [265, 232],
       [400, 314], [465, 301], [535, 338], [583, 329], [639, 355], [685, 360],
@@ -21,7 +21,7 @@ const ranges = [
     ],
   },
   {
-    depth: 89, thickness: 21, step: 8,
+    depth: 89, thickness: 21, step: 6, terraceScale: 0.0058,
     crest: [
       [-1300, 237], [-100, 200], [50, 282], [112, 233], [176, 245], [230, 300],
       [380, 330], [454, 359], [535, 383], [590, 377], [650, 392], [724, 399],
@@ -31,7 +31,7 @@ const ranges = [
     ],
   },
   {
-    depth: 71, thickness: 17, step: 7,
+    depth: 71, thickness: 17, step: 7, terraceScale: 0.0064,
     crest: [
       [-1300, 312], [-60, 239], [23, 255], [131, 339], [210, 274], [340, 331],
       [468, 369], [536, 393], [598, 400], [685, 428], [790, 425], [892, 345],
@@ -40,7 +40,7 @@ const ranges = [
     ],
   },
   {
-    depth: 56, thickness: 14, step: 7,
+    depth: 56, thickness: 14, step: 7, terraceScale: 0.0070,
     crest: [
       [-1300, 330], [-20, 293], [106, 351], [187, 326], [305, 361], [408, 382],
       [520, 402], [614, 438], [835, 448], [890, 414], [977, 374], [1054, 385],
@@ -58,14 +58,14 @@ function noise(x) {
   return (a + (b - a) * t * t * (3 - 2 * t)) / 2147483648
 }
 
-function buildRange({ depth, thickness, step, crest }, band, quad, silhouette) {
+function buildRange({ depth, thickness, step, terraceScale, crest }, band, quad, silhouette) {
   const rows = 14
   const dz = thickness / rows
   const point = new THREE.Vector3()
   const start = -1300, columns = Math.ceil((2900 - start) / step)
   const x = new Float32Array(columns + 1)
   const heights = new Float32Array(columns * rows)
-  const terrace = depth * .007
+  const terrace = depth * terraceScale
   let segment = 1
   for (let col = 0; col <= columns; col++) {
     const px = start + step * col
@@ -156,7 +156,11 @@ export function createMountains(uniforms) {
   const slopeAttr = attribute('slope', 'vec4')
 
   const uvExpr = vec3(positionLocal.xy, select(extentAttr.x.equal(0.0), positionLocal.x, positionLocal.y))
-  const worldExpr = originAttr.add(extentAttr.mul(uvExpr))
+  // Gentle physically-ordered depth parallax (zero at opening origin, mirrored identically in water):
+  // spreads the 4 mountain bands cleanly between the foothill coast and the cloud layers behind them.
+  const farFactor = float(1.0).sub(slopeAttr.w.div(3.0))
+  const parallaxX = cameraPosition.x.sub(float(origin.x)).mul(farFactor.mul(farFactor).mul(0.30))
+  const worldExpr = originAttr.add(extentAttr.mul(uvExpr)).add(vec3(parallaxX, 0.0, 0.0))
   const nExpr = normalize(vec3(slopeAttr.x, 1.0, slopeAttr.y))
   const incidentExpr = max(0.0, dot(nExpr, sun))
   const ridgeExpr = max(0.0, slopeAttr.z.negate())
@@ -174,19 +178,24 @@ export function createMountains(uniforms) {
     const dusk = float(1.0).sub(night).sub(day)
     const facing = exp(abs(ray.x.div(ray.z).sub(sun.x.div(sun.z))).mul(-5.2))
     const basin = float(1.0).sub(smoothstep(0.2, 6.5, vWorld.y))
-    let color = mix(vec3(0.78, 0.465, 0.56), vec3(0.255, 0.27, 0.412), range)
+    let color = mix(vec3(0.75, 0.47, 0.57), vec3(0.255, 0.27, 0.412), range)
     color = color.add(facing.mul(vec3(0.225, 0.115, 0.079)).mul(float(0.25).add(basin.mul(0.75))))
-    color = mix(color, mix(vec3(0.27, 0.335, 0.51), vec3(0.104, 0.149, 0.263), range), night)
-    color = mix(color, mix(vec3(0.636, 0.781, 0.903), vec3(0.263, 0.44, 0.61), range), day)
+    // Keep far moonlit peaks harmonized with the dark night sky (no chalky cutout contrast).
+    color = mix(color, mix(vec3(0.165, 0.225, 0.385), vec3(0.088, 0.128, 0.238), range), night)
+    color = mix(color, mix(vec3(0.65, 0.79, 0.91), vec3(0.27, 0.45, 0.62), range), day)
     color = color.add(dawn.mul(mix(vec3(-0.14, 0.085, 0.15), vec3(0.005, 0.063, 0.083), range)))
-    const contrast = float(0.091).add(day.mul(0.081)).sub(night.mul(0.046))
+    // Attenuate internal ridge relief with distance so far ranges read as soft atmospheric
+    // silhouettes while near ridges retain crisp sculpted volume.
+    const distanceFade = float(0.42).add(range.mul(0.68))
+    const contrast = float(0.091).add(day.mul(0.081)).sub(night.mul(0.046)).mul(distanceFade)
     color = color.add(contrast.mul(keyColor.mul(vRelief.x).mul(0.59).add(vRelief.y)))
     const fog = mist.add(facing.mul(
       dusk.sub(dawn).mul(vec3(0.345, 0.19, 0.124))
         .add(dawn.mul(vec3(0.21, 0.15, 0.085)))
-        .add(night.mul(vec3(0.04, 0.062, 0.09))),
+        .add(night.mul(vec3(0.035, 0.055, 0.085))),
     ))
-    const lowMist = basin.mul(float(0.18).add(facing.mul(0.25))).add(float(1.0).sub(range).mul(0.06))
+    const aerial = float(1.0).sub(range).mul(float(0.15).sub(night.mul(0.06)))
+    const lowMist = clamp(basin.mul(float(0.20).add(facing.mul(0.26))).add(aerial), 0.0, 0.72)
     return vec4(mix(color, fog, lowMist), 1.0)
   })()
 

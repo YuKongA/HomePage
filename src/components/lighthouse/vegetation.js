@@ -15,7 +15,7 @@ const needles = {
 
 export function speciesAt(height, shore, slope, roll) {
   if (height < 1.46) return 'sapling'
-  if (shore && roll < .29) return 'windswept'
+  if (shore && roll < .47) return 'windswept'
   if (!shore && slope <= 1 && roll < .12) return 'birch'
   if (roll < .27) return 'pine'
   return roll < .57 ? 'fir' : 'spruce'
@@ -61,12 +61,13 @@ export function plantTree(box, random, species, x, ground, z, height, trunk, tin
   if (open) {
     const count = lod === 3 ? 2 : broad ? 3 : 4
     const spacing = (height - crownBase) / count
+    const side = random() < .5 ? 1 : -1
     for (let i = 0; i < count; i++) {
       const last = i === count - 1
-      const sign = i % 2 ? 1 : -1
+      const sign = i % 2 ? side : -side
       const offset = width * (last ? 0 : (windy ? -.17 + sign * .1 : sign * .19))
       const y = ground + crownBase + i * spacing
-      const w = width * (last ? .54 : broad ? .68 : .74)
+      const w = width * (last ? .54 : broad ? .68 : .74) * (.9 + random() * .18)
       if (lod < 2 && !last) {
         box(x + bend + offset / 2, y - trunk * .29, z, Math.abs(offset) + trunk * .65,
           trunk * .39, trunk * .55, wood)
@@ -85,34 +86,40 @@ export function plantTree(box, random, species, x, ground, z, height, trunk, tin
   }
 
   const layers = lod === 3 ? 3 : young ? 4 : lod === 2 ? 5 : species === 'fir' ? 7 : 6
-  const tier = (height - crownBase) / layers
+  const spacing = (height - crownBase) / layers
+  const lean = (random() - .5) * width * .19
+  let top = ground + crownBase
   for (let i = 0; i < layers; i++) {
     const t = i / (layers - 1)
-    const w = width * (1 - .81 * t)
-    const y = ground + crownBase + tier * i
+    const w = width * (1 - .81 * t) * (.89 + random() * .16)
+    const cx = x + lean * t + (random() - .5) * w * .13
+    // Share each boundary so uneven branches never leave a gap at the trunk.
+    const y = top
+    top = ground + crownBase + spacing * (i + 1 + (i === layers - 1 ? 0 : (random() - .5) * .3))
+    const tier = top - y
     const shade = tint * (.93 + t * .12)
     if (lod >= 2 || i >= layers - 2) {
-      box(x, y, z, w, tier, w, leaves, 5, shade)
+      box(cx, y, z, w, tier, w, leaves, 5, shade)
       continue
     }
     const drop = tier * ((lod === 0 && i === 0 ? .15 : .08) + random() * .1)
-    const skirt = tier * (species === 'fir' ? .78 : .63)
+    const skirt = tier * ((species === 'fir' ? .66 : .54) + random() * .17)
     const cut = w * (.19 + random() * .06)
     const core = w * (young ? .48 : .42)
-    box(x, y, z, w, skirt, w - cut * 2, leaves, 5, shade)
-    box(x, y + skirt, z, core, tier - skirt, core, leaves, 5, shade * .92)
+    box(cx, y, z, w, skirt, w - cut * 2, leaves, 5, shade)
+    box(cx, y + skirt, z, core, tier - skirt, core, leaves, 5, shade * .92)
     for (const side of [-1, 1]) {
       const edge = z + side * (w - cut) / 2
-      const shift = (random() - .5) * .12 * w
+      const shift = (random() - .5) * .24 * w
       // Reserve a real notch for a few low, camera-facing spruce boughs.
       if (side > 0 && species === 'spruce' && (i === 0 || (lod === 0 && i === 2))) {
         for (const sign of [-1, 1]) {
           const length = cut * (1 + sign * .13)
-          box(x + shift + sign * w * .19, y - drop, edge + side * (length - cut) / 2,
+          box(cx + shift + sign * w * .19, y - drop, edge + side * (length - cut) / 2,
             w * .31, skirt, length, leaves, 5, shade)
         }
       } else {
-        box(x + shift, y - drop, edge, w * .65, skirt, cut, leaves, 5, shade)
+        box(cx + shift, y - drop, edge, w * .65, skirt, cut, leaves, 5, shade)
       }
     }
   }

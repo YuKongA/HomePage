@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu'
 
-// Layer indices double as per-instance ids. Unpainted layers (tower, metal,
-// glass and lamps) use a sentinel and never sample the texture array.
+// Layer indices double as per-instance ids. Metal and glass use the plain sentinel.
 export const grain = {
   timber: 0, step: 1, soil: 2, grass: 3, moss: 4, granite: 5, wet: 6,
   bark: 7, birch: 8, rings: 9, needles: 10, leaves: 11,
+  plaster: 12, slate: 13, tile: 14, grit: 15,
 }
 export const grainLayers = Object.keys(grain).length
 export const plain = 255
@@ -42,9 +42,17 @@ export function createSurfaceAtlas(random) {
       case grain.soil:
         patches(28, 3, 2, 63 * .45)
         break
+      case grain.grit:
+        patches(16, 4, 1, 26)
+        for (let i = 0; i < 68; i++) {
+          const x = pick(size), y = pick(size)
+          dot(x, y, -54)
+          dot(x + 1, y + 1, 39)
+        }
+        break
       case grain.grass:
       case grain.moss:
-        patches(15, 5, 3, 54 * (layer === grain.grass ? .3 : .35))
+        patches(15, 4, 2, layer === grain.grass ? 31 : 38)
         break
       case grain.granite:
       case grain.wet:
@@ -68,6 +76,32 @@ export function createSurfaceAtlas(random) {
           }
         }
         break
+      case grain.plaster:
+      case grain.slate:
+      case grain.tile: {
+        // Broken joints on painted brick, deeper reveals on the plinth and eaves.
+        const painted = layer === grain.plaster
+        const tile = layer === grain.tile
+        const width = tile ? 4 : 8
+        const height = layer === grain.slate ? 8 : 4
+        for (let y = 0; y < size; y += height) {
+          const offset = (y / height) % 2 * width / 2
+          for (let x = offset; x < size; x += width) {
+            const tone = (pick(5) - 2) * (painted ? 13 : 21)
+            const joint = painted ? pick(width - 1) : width
+            for (let row = 0; row < height; row++) {
+              for (let col = 0; col < width; col++) {
+                const seam = (row === 0 && col < joint) || (col === 0 && (!painted || row === 1))
+                dot(x + col, y + row, seam ? (painted ? -53 : -96) : tone)
+              }
+            }
+            const lip = pick(width - 2) + 1
+            dot(x + lip, y + 1, tone + 36)
+            dot(x + lip + 1, y + 1, tone + 36)
+          }
+        }
+        break
+      }
       case grain.needles:
       case grain.leaves: {
         // A shoulder and a shadow belong to the same spray. Keep a broad

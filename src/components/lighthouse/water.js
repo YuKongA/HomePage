@@ -97,14 +97,19 @@ export function createWater(uniforms, reflection) {
     // Coherent gusts move adjacent rows together. Short ripples are
     // sheltered by the coast and fade before the far shore aliases.
     const swell = sin(p.x.mul(0.84).add(p.y.mul(1.37)).sub(time.mul(0.78)))
-    const wind = vec2(p.x.add(swell.mul(0.19)), p.y.add(p.x.mul(0.037)))
+    // Tighten rows seaward of the pier as perspective stretches the foreground.
+    // Anchor the spacing in the bay so the grid stays put during camera motion.
+    const nearZ = max(p.y.sub(pierLamp.z), 0.0)
+    const rows = p.y.add(nearZ.mul(nearZ).mul(0.105))
+    const near = smoothstep(0.0, 6.0, nearZ)
+    const wind = vec2(p.x.add(swell.mul(0.19)), rows.add(p.x.mul(0.037)))
     const a = ripple(wind.mul(vec2(0.91, 2.76)), float(1.16))
-    const b = ripple(wind.mul(vec2(2.09, 5.1)), float(1.79))
-    const chop = a.x.mul(0.45).add(a.y.mul(0.29)).add(b.x.mul(0.26))
+    const b = ripple(wind.mul(vec2(near.mul(0.92).add(2.09), 5.1)), float(1.79))
+    const chop = a.x.mul(0.45).add(a.y.mul(0.29)).add(b.x.mul(0.26)).add(b.x.sub(a.x).mul(near).mul(0.22))
     const wave = a.z.mul(0.38).add(b.y.mul(0.23)).add(b.z.mul(0.39))
 
     const uv = vClip.xy.div(vClip.w).mul(0.5).add(0.5)
-    const distortion = vec2(chop, wave).sub(0.5).mul(vec2(0.028, 0.054))
+    const distortion = vec2(chop, wave).sub(0.5).mul(vec2(0.028, float(0.054).sub(near.mul(0.024))))
     // Use WebGPU's top-down render-target UV convention (v=0 at top).
     // TextureNode flips Y automatically on the WebGL2 fallback backend.
     const distortScale = float(1.0).sub(far.mul(0.77)).mul(float(1.0).sub(bank.mul(0.43)))
@@ -145,9 +150,10 @@ export function createWater(uniforms, reflection) {
     c.assign(c.mul(float(1.0).sub(reflected.a.mul(mirror))).add(reflected.rgb.mul(tint).mul(mirror)))
 
     const crest = smoothstep(0.78, 0.87, a.x.mul(0.5).add(a.y.mul(0.25)).add(b.x.mul(0.25)))
-    const fine = smoothstep(0.87, 0.96, b.x.mul(0.47).add(b.y.mul(0.34)).add(a.z.mul(0.19)))
+    const fine = smoothstep(0.87, 0.96, b.x.mul(0.47).add(b.y.mul(0.34)).add(a.z.mul(0.19)).add(near.mul(0.035)))
     const exposed = float(0.66).add(swell.mul(0.26)).mul(float(1.0).sub(bank.mul(0.63))).mul(float(1.0).sub(far.mul(0.58)))
-    c.addAssign(vec3(0.27, 0.39, 0.55).mul(crest.mul(0.49).add(fine.mul(0.22))).mul(float(1.0).sub(night.mul(0.58))).mul(exposed))
+    const highlights = mix(crest.mul(0.49).add(fine.mul(0.22)), crest.mul(0.21).add(fine.mul(0.46)), near)
+    c.addAssign(vec3(0.27, 0.39, 0.55).mul(highlights).mul(float(1.0).sub(night.mul(0.58))).mul(exposed))
 
     const crossSlope = wave.sub(0.5).mul(0.049).add(b.x.sub(0.5).mul(0.016))
     const facet = a.z.mul(0.43).add(b.x.mul(0.28)).add(b.y.mul(0.29))

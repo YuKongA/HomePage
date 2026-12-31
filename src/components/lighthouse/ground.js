@@ -3,7 +3,10 @@ import { grain } from './surfaceAtlas.js'
 // The top colour follows exposure; the vertical face shows the soil beneath it.
 const granite = [0x484964, 0x545574, 0x70738a, grain.granite]
 const wetRock = [0x33394f, 0x414964, 0x555f78, grain.wet]
-const shingle = [0x4f5068, 0x5e5e75, 0x777a8b, grain.granite]
+const shingle = [0x514e5b, 0x6e6970, 0x918989, grain.granite]
+const wetSand = [0x574f54, 0x72655f, 0x9b8879, grain.grit]
+const coarseSand = [0x79645c, 0x967d6b, 0xc2ab8c, grain.grit]
+const worn = [0x594746, 0x796055, 0x9c846d, grain.grit]
 const soil = [0x55444a, 0x665055, 0x826965, grain.soil]
 const litter = [0x413e4b, 0x4d4852, 0x46575b, grain.soil]
 const moss = [0x49434e, 0x594f57, 0x58736e, grain.moss]
@@ -12,12 +15,18 @@ const shadeGrass = [0x51434c, 0x604f55, 0x406361, grain.grass]
 const grass = [0x51434c, 0x604f55, 0x4f7170, grain.grass]
 const meadow = [0x51434c, 0x604f55, 0x65836e, grain.grass]
 const blades = [0x40565a, 0x4c6362, 0x617b72, grain.grass]
+const rushes = [0x626548, 0x757951, 0x999664, grain.grass]
+const scrub = [0x2e4d49, 0x3b5b53, 0x587564, grain.leaves]
+const heather = [0x775063, 0x975c73, 0xbf8998]
 const fern = [0x344d52, 0x405c5b, 0x527169, grain.leaves]
 const bark = [0x483b43, 0x5f4948, 0x83685f, grain.bark]
 const paleStone = [0x686377, 0x746f81, 0x96909a, grain.step]
 
 function cover(cell, drop, noise, edge) {
-  if (cell.path) return soil
+  if (cell.path) return worn
+  if (cell.verge && noise < .55) return soil
+  if (cell.sediment) return cell.h === 1 ? wetSand : coarseSand
+  if (cell.cove) return shingle
   const waterline = drop === cell.h
   if (cell.h === 1) return noise < .49 ? wetRock : shingle
   if (cell.h === 2) return !waterline && noise < .54 ? shingle : granite
@@ -55,29 +64,59 @@ function fernPatch(box, x, y, z) {
   }
 }
 
-function dressCell(box, cell, y, material, random) {
-  const { x, z, wooded } = cell
+function outcrop(box, x, y, z, width, side) {
+  // Two fractured slabs sit on a shared shoulder sunk to the waterline.
+  const h = width * .36
+  box(x, 0, z, width, y + h, width * .71, granite, 6)
+  box(x - side * width * .11, y + h, z - .04, width * .64, h * .4, width * .51, granite, 6, 1.12)
+  box(x + side * width * .44, 0, z + width * .23, width * .46, y + h * .61, width * .44, shingle, 6)
+}
+
+function tussock(box, random, x, y, z, dry) {
+  const leaf = dry ? rushes : blades
+  const h = .09 + random() * .11
+  for (let i = -1; i <= 1; i++) {
+    box(x + i * .066, y, z + random() * .09, .048, i ? h * (.4 + random() * .5) : h,
+      .053, leaf, 5, .92 + random() * .22)
+  }
+}
+
+function dressCell(box, cell, y, material, random, patch) {
+  const { x, z, wooded, forestEdge, verge, cove } = cell
   const roll = random()
-  const near = z > 5
-  if (material === shingle || material === granite || material === wetRock) {
-    if (roll >= (near ? .38 : .16)) return false
-    pebbles(box, random, x, y, z, .84 + random() * .23)
+  if (cell.sediment || cell.path || material === soil) {
+    if (roll > (cell.sediment ? .28 : .14)) return false
+    pebbles(box, random, x, y, z, 1.17)
     return true
   }
-  if (material === soil) return false
-  if (wooded && roll < .045) {
+  if (material === shingle || material === granite || material === wetRock) {
+    if (cove && cell.h >= 3) {
+      tussock(box, random, x, y, z, true)
+    } else if (!cove && roll < .1 && cell.h <= 3 && !verge) {
+      outcrop(box, x, y, z, .34 + random() * .31, x < 0 ? -1 : 1)
+    } else if (roll < .31) {
+      pebbles(box, random, x, y, z, .84 + random() * .23)
+    } else return false
+    return true
+  }
+  if (wooded && roll < .06) {
     box(x, y, z, .235, .058, .225, bark, 0, .76)
     box(x, y + .058, z, .17, .14, .17, bark)
-  } else if ((wooded && roll < .36) || (near && material === moss && roll > .77)) {
+  } else if (wooded && roll < .16) {
+    box(x, y, z, .46, .092, .11, bark)
+    box(x + .065, y + .05, z + .083, .074, .066, .17, bark)
+  } else if ((wooded && roll < .55) || (material === moss && roll > .74)) {
     fernPatch(box, x, y, z)
   } else if (material === moss && roll < .2) {
     box(x, y, z, .31, .105, .239, granite, 6)
     box(x - .032, y + .105, z + .017, .211, .036, .167, moss, 7)
-  } else if (roll < (near ? .29 : .11)) {
-    for (let i = -1; i <= 1; i++) {
-      const h = .048 + random() * .096
-      box(x + i * .058, y, z + random() * .095, .032, h, .042, blades, 5, .93 + random() * .18)
-    }
+  } else if (forestEdge && !verge && roll < .36) {
+    box(x, y, z, .43, .19, .36, scrub, 5)
+    box(x - .07, y + .19, z, .26, .13, .24, scrub, 5, 1.12)
+    if (roll < .09) box(x - .1, y + .32, z, .115, .052, .086, heather, 5)
+  } else if (!wooded && roll < (verge ? .55 : patch * patch * .83)) {
+    tussock(box, random, x - .095, y, z - .09, patch > .73)
+    if (patch > .58) tussock(box, random, x + .115, y, z + .05, false)
   } else return false
   return true
 }
@@ -124,8 +163,8 @@ export function emitGround(box, cell, base, edge, rise, step, corners, seeds) {
   const rock = depth - cap
   if (rock > 0) box(x, top - depth, z, step, rock, step, granite, 6, shade, corners)
   const free = !occlusion && !cell.shrub
-  const occupied = free && z > -10 && dressCell(box, cell, top, material, accents)
-  const rockShore = base === 0 && !turf
+  const occupied = free && z > -10 && dressCell(box, cell, top, material, accents, patch)
+  const rockShore = base === 0 && !turf && !cell.sediment
   const ledge = z > 5 && relief >= 2 && (turf || material === soil)
   if (free && !occupied && close && edge && (rockShore || ledge) && erosion() < (rockShore ? .6 : .18)) {
     splitLip(box, cell, edge, step, top - cap, cap, material, turf, shade, corners, erosion)
@@ -136,13 +175,18 @@ export function emitGround(box, cell, base, edge, rise, step, corners, seeds) {
 
 // Outcrops start at sea level and use the same reflection pass as the coast.
 export const reefs = [
-  [-2.18, 7.18, .47, .12], [-1.74, 7.42, .27, .069],
-  [-1.21, 9.71, .31, .11], [-2.29, 2.72, .36, .087], [6.87, -1.73, .47, .13],
+  [-8.94, 3.19, 1.16, .18], [-2.52, 2.05, .88, .14], [-4.96, 8.29, .96, .13],
+  [-4.58, 8.07, .47, .12], [-4.12, 8.31, .27, .069],
+  [-2.29, 2.72, .36, .087], [6.87, -1.73, .47, .13],
   [7.27, -1.66, .27, .07], [9.79, -.65, .58, .105], [10.26, -.53, .3, .057],
 ]
 
 export function buildReefs(box) {
   for (const [x, z, width, height] of reefs) {
+    if (width > .75) {
+      outcrop(box, x, height, z, width, 1)
+      continue
+    }
     box(x, 0, z, width, height, width * .68, wetRock, 6)
     box(x - width * .08, height, z, width * .58, height * .32, width * .49, granite, 6, .82)
   }

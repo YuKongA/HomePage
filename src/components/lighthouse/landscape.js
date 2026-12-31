@@ -8,9 +8,10 @@ import { gallery, iron, metal, paneAngle, towerX, wallRadius, windows } from './
 // World units: sea level is 0, the tower stands at z=0, the pier points toward +z.
 export const lantern = new THREE.Vector3(towerX, 6.155, 0)
 export const signal = new THREE.Vector3(towerX, 8.375, 0)
-const pierX = -5.36
+// Keep the landing tucked inside the headland, with the tender on the channel side.
+const pierX = towerX + 1.38
 const pierStart = 2.88
-const pierEnd = 5.73
+const pierEnd = 5.18
 export const deck = 0.69
 export const pierLamp = new THREE.Vector3(pierX, deck + 0.72, pierEnd - 0.28)
 export const lampOffset = 0.59
@@ -28,14 +29,18 @@ export const emitter = { lens: 1, guide: 2, signal: 3, lower: 8, upper: 9 }
 export const tenderPivot = new THREE.Vector3(pierX + 1.29, 0.08, pierEnd - .77)
 export const tenderCleatX = pierX + .685
 const stepStone = [0x666273, 0x797486, 0xaba1a0, grain.step]
-const gravel = [0x5b525d, 0x706571, 0x8c8182, grain.soil]
+const gravel = [0x665454, 0x826b61, 0xad957e, grain.grit]
 
 function buildLighthouse(box) {
   // Sink square joinery into the tapered front flat, including the upper sill.
   const block = (width, bottom, top, swatch, depth = width, x = 0, z = 0, kind = 0) =>
     box(towerX + x, bottom, z, width, top - bottom, depth, swatch, kind)
 
-  block(.49, 1.81, 2.72, iron, .09, 0, wallRadius(1.81) - .025)
+  const door = wallRadius(1.81)
+  block(.49, 1.81, 2.72, iron, .09, 0, door - .025)
+  block(.39, 1.81, 2.66, [0x493b45, 0x685058, 0x795b56, grain.bark], .04, 0, door + .026)
+  block(.59, 2.72, 2.79, metal, .17, 0, door - .01)
+  block(.055, 2.19, 2.25, [0xc48a4e, 0xf0b86a, 0xffd78b], .053, .127, door + .061)
   for (const [i, { y, z }] of windows.entries()) {
     const source = i === 0 ? emitter.lower : emitter.upper
     block(.222, y - .145, y + .145, glass, .026, 0, z, source)
@@ -79,17 +84,20 @@ function buildApproach(box) {
     box(towerX, base, z, .77, top - base, .26, stepStone, 6, 1 - i * .045)
   }
   const path = [
-    [towerX + .13, 2.14, 2.42, 1.06, landing],
-    [towerX + .66, 2.34, 2.69, .94, .825],
-    [pierX - .12, 2.61, pierStart, 1.04, deck],
+    [towerX + .2, 2.14, 2.42, 1.18, landing],
+    [(towerX + pierX) / 2, 2.34, 2.69, 1.16, .825],
+    [pierX - .2, 2.61, pierStart, 1.14, deck],
   ]
   const random = randomSequence(2891)
   for (const [x, start, end, width, top] of path) {
     box(x, .57, (start + end) / 2, width, top - .57, end - start, gravel, 6)
-    for (let i = 0; i < 5; i++) {
-      const dx = (i - 2) * width * .17
-      const z = start + .09 + random() * (end - start - .18)
-      box(x + dx, top, z, .07 + random() * .08, .012, .077, stepStone, 6, .78 + random() * .28)
+    // Foot traffic keeps the centre compacted; loose chips collect at the edges.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const dx = side * width * (.31 + random() * .13)
+        const z = start + .05 + i * (end - start - .1) / 2
+        box(x + dx, top, z, .04 + random() * .085, .012 + random() * .02, .061, stepStone, 6, .89 + random() * .36)
+      }
     }
   }
 }
@@ -97,9 +105,10 @@ function buildApproach(box) {
 function buildPier(box) {
   const timber = [0x80565a, 0x936164, 0xbd8074, grain.timber]
   const length = pierEnd - pierStart
-  const plank = length / 13
+  const boards = 11
+  const plank = length / boards
   const middle = (pierEnd + pierStart) / 2
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; i < boards; i++) {
     box(pierX, deck - 0.13, pierStart + (i + 0.5) * plank, 1.46, 0.13, plank - 0.004, timber, 0, 1 - (i % 3) * 0.024)
   }
   for (const dx of [-lampOffset, lampOffset]) {
@@ -174,11 +183,11 @@ function buildCoast(box, random, inlandBox) {
   }
   shelf(-6.8, 0, 4.55, 3.91, 5)
   shelf(-4.32, 0.35, 2.24, 2.84, 4)
-  shelf(-6.5, 9.18, 3.56, 2.7, 5)
-  shelf(-4.04, 8.26, 1.9, 1.46, 3)
-  shelf(-5.6, 11.34, 3.48, 2.1, 6)
-  shelf(-2.54, 10.8, 1.08, 1.37, 3)
-  shelf(-1.58, 9.26, 0.64, 0.55, 1)
+  // A low bank on the left frames the harbour without closing the boat's way out.
+  shelf(-7.16, 9.58, 2.68, 2.14, 5)
+  shelf(-5.08, 9.35, 1.12, 1.17, 3)
+  shelf(-6.8, 11.59, 2.64, 1.96, 5)
+  shelf(-4.92, 10.64, .86, 1.18, 2)
   shelf(-13.4, -6.8, 6, 6.5, 6)
   shelf(-20, -17, 11, 9, 7)
   shelf(-26, -27, 14, 7, 6)
@@ -227,9 +236,24 @@ function buildCoast(box, random, inlandBox) {
     else if (cell.z <= pierStart + step) cell.h = 3
   }
   level(pierX, pierStart, 0.73, 0.22, 3, 0.29)
-  // The stair run spans rows 3–4, and turns across row 5 to meet the deck.
+  // A sheltered pocket of sediment between the western rocks and the landing.
+  // The outermost row stays just above water, even where the cliff recedes.
+  for (let i = -17; i <= -12; i++) {
+    const x = i * step
+    const back = 1.94 + .44 * (x + 7.4) ** 2
+    for (let j = 5; j <= 8; j++) {
+      const z = j * step
+      if (z <= back || z > 4.24 - .32 * (x + 7.4) ** 2) continue
+      const id = key(i, j)
+      const h = Math.max(1, 4 - Math.ceil((z - back) / step))
+      cells.set(id, { x, z, h, id, cove: true })
+    }
+  }
+  // Follow the stair footprint, widening toward the deck at the landing.
+  const stairLeft = Math.round((towerX - .39) / step)
   for (let j = 3; j <= 5; j++) {
-    for (let i = -14; i <= (j === 3 ? -12 : -10); i++) {
+    const right = Math.round((j === 3 ? towerX + .39 : pierX) / step)
+    for (let i = stairLeft; i <= right; i++) {
       const cell = cells.get(key(i, j))
       cell.h = 8 - j
       cell.path = true
@@ -265,9 +289,9 @@ function buildCoast(box, random, inlandBox) {
   }
   // Keep the near crowns clear of the lamps, path and tower silhouette.
   plant('spruce', -5.44, 8.69, 3.08, 1.06, .79)
-  plant('sapling', -4.22, 9.06, 1.17, .97, .95)
-  plant('fir', -3.42, -.46, 3.14, 1.02, .97)
-  plant('sapling', -4.02, .35, 1.42, 1.08)
+  plant('sapling', -4.6, 9.32, 1.17, .97, .95)
+  plant('fir', -3.02, -.46, 3.14, 1.02, .97)
+  plant('sapling', -3.66, .35, 1.42, 1.08)
   plant('pine', -9.61, -.9, 3.12, .95, .87)
   plant('birch', -8.85, -.28, 2.1, .92, .72)
   plant('spruce', -1.04, -24.12, 3.16, 1, .91)
@@ -287,11 +311,12 @@ function buildCoast(box, random, inlandBox) {
       if (next < 3 || !cells.has(id + offset * 2)) shore = true
     }
     if (slope > 2) continue
-    const density = .5 + .26 * Math.sin(x * .78 + z * .36) + .24 * Math.cos(z * .92 - x * .31)
-    if (density < .32 || growth() > density * density * .39) continue
+    // Leave broad clearings between stands, with younger trees at their margins.
+    const density = .5 + .31 * Math.sin(x * .68 + z * .31) + .24 * Math.cos(z * .85 - x * .33)
+    if (density < .39 || growth() > density * density * .51) continue
     const besideTower = x < 0 && z > -11 && x > -15
-    const mature = !besideTower && !shore && h >= 5 && slope <= 1
-    const height = mature ? 2.75 + growth() * 1.84 : .76 + growth() * 1.37
+    const mature = !besideTower && !shore && h >= 5 && slope <= 1 && density > .6
+    const height = mature ? 2.35 + (density - .6) * 2.3 + growth() * 1.24 : .68 + density * .83 + growth() * .94
     sites.push({ x, z, height, shore, slope })
   }
   // Reserve the taller crowns first, then fill the margins with saplings.
@@ -299,7 +324,7 @@ function buildCoast(box, random, inlandBox) {
   for (const { x, z, height, shore, slope } of sites) {
     const radius = height * .32
     if (forest.some(tree => (x - tree.x) ** 2 + (z - tree.z) ** 2 < (radius + tree.radius) ** 2)) continue
-    if (height < 1.18) {
+    if (height < 1.4) {
       const foliage = [0x294755, 0x345564, 0x50756e, grain.leaves]
       const cell = cells.get(key(Math.round(x / step), Math.round(z / step)))
       cell.shrub = true
@@ -337,15 +362,27 @@ function buildCoast(box, random, inlandBox) {
     surface: randomSequence(1777), accents: randomSequence(63011), erosion: randomSequence(4271),
   }
   for (const cell of cells.values()) {
-    const { h, id, occlusion = 0 } = cell
-    let base = h, edge = 0
+    const { x, z, h, id, occlusion = 0 } = cell
+    // A worn apron follows the octagonal plinth, not its square foundation.
+    const dx = Math.abs(x - towerX), dz = Math.abs(z)
+    if (dx < 1.9 && dz < 1.9) {
+      const radius = Math.max(dx, dz, (dx + dz) * Math.SQRT1_2)
+      if (radius < 1.48 + .16 * Math.sin(x * 7 + z * 4)) cell.path = true
+      else if (radius < 1.88) cell.verge = true
+    }
+    let base = h, edge = 0, uphill = 0, openSides = 0
     for (const offset of neighbors) {
       const next = cells.get(id + offset)?.h ?? 0
+      if (cell.cove) {
+        if (!next) openSides++
+        uphill = Math.max(uphill, next - h)
+      }
       if (next < base) {
         base = next
         edge = offset
       }
     }
+    if (cell.cove) cell.sediment = h <= 2 && uphill <= 1 && openSides <= 1
     for (let i = 0; i < 4; i++) {
       const dx = i & 1 ? 256 : -256, dz = i & 2 ? 1 : -1
       const sides = obstruction(id + dx, h) + obstruction(id + dz, h)

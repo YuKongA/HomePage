@@ -169,7 +169,9 @@ function shorelineMaterial(uniforms, surfaceAtlas) {
     // earth below keeps the same brown in daylight and moonlight.
     const turf = float(0.0).toVar()
     If(vSurface.equal(7.0), () => {
-      turf.assign(float(1.0).sub(smoothstep(0.034, 0.047, vBelowTop)))
+      // Use the same stepped texels for the grass fringe and its surface colour.
+      const fringe = atlasSample.sub(0.5).mul(0.32).add(0.057)
+      turf.assign(float(1.0).sub(smoothstep(fringe, fringe.add(0.008), vBelowTop)))
       If(vFace.y.equal(0.0), () => {
         c.assign(mix(c, vCapColor.mul(0.84), turf))
       })

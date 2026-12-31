@@ -131,9 +131,9 @@ export function createVoxelFireflies(uniforms) {
   const zones = [
     // Foreground left spruce grove
     { cx: -4.8, cy: 1.60, cz: 8.6, rx: 1.4, ry: 0.68, rz: 1.1, n: 8 },
-    // Eastern headland fir & birch margin (well east of towerX = -6.7, clear above turf)
-    { cx: -3.6, cy: 1.98, cz: 0.4, rx: 0.9, ry: 0.64, rz: 1.1, n: 6 },
-    // Western pine margin (well west of towerX = -6.7, clear above turf)
+    // Eastern headland fir and sapling
+    { cx: -3.2, cy: 1.98, cz: 0.4, rx: 0.9, ry: 0.64, rz: 1.1, n: 6 },
+    // Western pine margin
     { cx: -9.4, cy: 2.12, cz: -0.4, rx: 0.9, ry: 0.62, rz: 1.1, n: 4 },
   ]
   const count = zones.reduce((s, z) => s + z.n, 0)

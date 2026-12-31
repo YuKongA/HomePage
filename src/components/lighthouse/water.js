@@ -1,164 +1,187 @@
-import * as THREE from 'three'
-import { shadowGLSL } from './atmosphere.js'
+import * as THREE from 'three/webgpu'
+import {
+  Fn, If, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
+  clamp, dot, exp, float, floor, fract, length, max, mix, modelWorldMatrix,
+  normalize, positionLocal, sin, smoothstep, texture, varying, vec2, vec3, vec4,
+} from 'three/tsl'
+import { createShadowAt } from './atmosphere.js'
 import { lampColors } from './lights.js'
-import { pierShadowGLSL } from './pierShadows.js'
-import { coastGLSL, tenderPivot } from './landscape.js'
+import { createPierVisibilitySamplers } from './pierShadows.js'
+import { createShoreWeight, tenderPivot } from './landscape.js'
 
 export function createWater(uniforms, reflection) {
-  const material = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, reflection: { value: reflection.texture } },
-    vertexShader: `
-      varying vec3 world;
-      varying vec4 clip;
-      void main() {
-        world = (modelMatrix * vec4(position,1.)).xyz;
-        clip = projectionMatrix * viewMatrix * vec4(world,1.);
-        gl_Position = clip;
-      }`,
-    fragmentShader: `
-      ${shadowGLSL}
-      varying vec3 world;
-      varying vec4 clip;
-      ${coastGLSL}
-      uniform float time, day, night, dawn;
-      uniform vec3 sunPos, moonPos, mist;
-      uniform float sunVis, moonVis, sunRadius, moonRadius;
-      uniform vec4 tenderPose;
-      uniform sampler2D reflection;
-      ${lampColors}
-      ${pierShadowGLSL}
-      uniform vec3 pierLamp;
-      uniform float lampOffset, guide;
+  const {
+    time, day, night, dawn, sunPos, moonPos, mist,
+    sunVis, moonVis, sunRadius, moonRadius, tenderPose,
+    pierLamp, lampOffset, guide, shadowDepth, lightMatrix, shadowTexel,
+    pierVisibility, coastMap,
+  } = uniforms
+  const { amber } = lampColors
+  const shadowAt = createShadowAt(shadowDepth, lightMatrix, shadowTexel)
+  const shoreWeight = createShoreWeight(coastMap)
+  const { waterLights } = createPierVisibilitySamplers(pierVisibility)
 
-      // Intersect the eye-to-mirrored-lamp ray with sea level. Ripple
-      // displacement is in world units, so each glint stays on its own post.
-      float guideGlint(vec2 lamp, float shift, float rippleHeight) {
-        vec2 axis = lamp-cameraPosition.xz;
-        vec2 hit = cameraPosition.xz + axis*(cameraPosition.y/(cameraPosition.y+pierLamp.y));
-        vec2 relative = world.xz-hit;
-        vec2 along = normalize(axis);
-        float side = dot(relative,vec2(-along.y,along.x)) + shift;
-        float span = dot(relative,along) + rippleHeight;
-        return exp(-side*side*33.-span*span*.52);
-      }
+  const worldExpr = modelWorldMatrix.mul(vec4(positionLocal, 1.0)).xyz
+  const clipExpr = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(worldExpr, 1.0))
+  const vWorld = varying(worldExpr, 'vWaterWorld')
+  const vClip = varying(clipExpr, 'vWaterClip')
 
-      float hash(vec2 p) {
-        vec3 v = fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
-        v += dot(v,v.yzx+33.33);
-        return fract((v.x+v.y)*v.z);
-      }
-      // World-space rows narrow with perspective. Shift the origin per row
-      // to avoid aligning the highlights into vertical stripes.
-      vec3 ripple(vec2 p, float speed) {
-        float row = floor(p.y);
-        float phase = hash(vec2(row,13.1));
-        float u = p.x + 7.*phase + .32*sin(time*speed + phase*6.28);
-        float seed = hash(vec2(floor(u),row));
-        float wave = .5+.5*sin(seed*31.4+time*speed+phase*6.28);
-        return vec3(seed,wave,phase);
-      }
-      // Keep the two specular paths separate during the change of key light.
-      float glitter(vec3 body, float radius, float heading, float elevation, float far,
-                    float crossSlope, float facet, float sparkle) {
-        float across = heading + body.x/body.z;
-        float slope = abs(elevation-body.y);
-        float spread = radius*(.63+.55*far)+.027*slope;
-        float lateral = (across+crossSlope)/spread;
-        float gleam = exp(-slope/(.105+.045*day+.036*(1.-day-night)));
-        float glint = smoothstep(.55-.15*gleam,.76-.14*gleam,facet);
-        return exp(-lateral*lateral)*(.16+.92*glint)*(.12+.88*gleam)
-             + exp(-abs(across)*9.)*sparkle*(.21+.41*gleam);
-      }
-
-      float hullContact(vec2 p) {
-        vec2 q = p - vec2(${tenderPivot.x.toFixed(3)}, ${tenderPivot.z.toFixed(3)}) - vec2(tenderPose.x,0.);
-        if (abs(q.x) > .65 || abs(q.y) > 1.32) return 0.;
-        float lift = tenderPose.y - q.x*tenderPose.z - q.y*tenderPose.w;
-        float beam = .343-.21*smoothstep(.56,1.04,q.y)-.09*smoothstep(.58,.8,-q.y);
-        vec2 d = abs(q-vec2(0.,.115))-vec2(beam,.91);
-        return (1.-smoothstep(0.,.17,length(max(d,0.))))*clamp(.48-2.8*lift,.26,.68);
-      }
-      void main() {
-        vec3 ray = world-cameraPosition;
-        float depth = -ray.z;
-        float heading = ray.x/depth;
-        float distanceToSun = abs(heading + sunPos.x/sunPos.z);
-        float elevation = -ray.y/length(ray);
-        float shade = shadowAt(world,vec3(0.,1.,0.));
-        float far = smoothstep(9.,39.,depth);
-        float shallow = smoothstep(5.,15.,depth);
-        vec2 p = world.xz;
-        float bank = shoreWeight(p);
-        // Coherent gusts move adjacent rows together. Short ripples are
-        // sheltered by the coast and fade before the far shore aliases.
-        float swell = sin(p.x*.84 + p.y*1.37 - time*.78);
-        vec2 wind = vec2(p.x + .19*swell, p.y + .037*p.x);
-        vec3 a = ripple(wind*vec2(.91,2.76),1.16);
-        vec3 b = ripple(wind*vec2(2.09,5.1),1.79);
-        float chop = .45*a.x + .29*a.y + .26*b.x;
-        float wave = .38*a.z + .23*b.y + .39*b.z;
-        vec2 uv = clip.xy/clip.w*.5+.5;
-        vec2 distortion = (vec2(chop,wave)-.5)*vec2(.028,.054);
-        vec2 mirrored = vec2(uv.x,1.-uv.y) + distortion * (1.-.77*far)*(1.-.43*bank);
-        vec4 reflected = texture2D(reflection,clamp(mirrored,.001,.999));
-
-        vec3 deep = mix(vec3(.066,.135,.28),vec3(.023,.052,.122),night);
-        deep = mix(deep,vec3(.074,.273,.474),day);
-        deep += dawn*vec3(.038,.083,.092);
-        deep += bank*mix(vec3(.014,.058,.065),vec3(.005,.148,.086),day);
-        vec3 haze = mist * vec3(.85,.9,.97) * (1.-.18*night);
-        float dusk = 1.-day-night;
-        float glow = exp(-distanceToSun*6.) * (dusk-.46*dawn) * sunVis;
-        vec3 c = mix(deep,haze,.24*shallow+.73*far);
-        c += vec3(.27,.164,.115)*glow*(shallow+.53*far);
-        c += (chop-.47)*vec3(.14,.15,.18)*(1.-.52*far);
-        c *= 1. - shade*(.13+.14*day);
-
-        // Empty reflection pixels carry zero alpha. The reflected land masks
-        // the warm sky path, while the short blue ripples cross both surfaces.
-        vec3 tint = mix(vec3(.52,.61,.76),vec3(.83,.83,.91),far);
-        float mirror = (.87-.31*wave) * (1.-.45*smoothstep(32.,68.,depth));
-        c = c*(1.-reflected.a*mirror) + reflected.rgb*tint*mirror;
-        float crest = smoothstep(.78,.87,.5*a.x+.25*a.y+.25*b.x);
-        float fine = smoothstep(.87,.96,.47*b.x+.34*b.y+.19*a.z);
-        float exposed = (.66+.26*swell)*(1.-.63*bank)*(1.-.58*far);
-        c += vec3(.27,.39,.55)*(.49*crest+.22*fine)*(1.-.58*night)*exposed;
-        float crossSlope = (wave-.5)*.049 + (b.x-.5)*.016;
-        float facet = .43*a.z+.28*b.x+.29*b.y;
-        float sparkle = smoothstep(.77,.94,.63*b.x+.37*a.y);
-        vec3 paths = vec3(0.);
-        if (sunVis > .001) {
-          vec3 solar = mix(vec3(1.,.74,.52),vec3(1.,.96,.87),day) + dawn*vec3(0.,.135,.181);
-          paths += solar*sunVis*glitter(sunPos,sunRadius,heading,elevation,far,crossSlope,facet,sparkle);
-        }
-        if (moonVis > .001) {
-          paths += vec3(.505,.59,.69)*moonVis*glitter(moonPos,moonRadius,heading,elevation,far,crossSlope,facet,sparkle);
-        }
-        c += paths*(1.-reflected.a*.89)*(1.-shade);
-        if (guide > 0. && world.z > pierLamp.z-1.5 && world.z < pierLamp.z+7. && abs(world.x-pierLamp.x)<6.) {
-          vec2 offset = vec2(lampOffset,0.);
-          float shift = (chop-.5)*.49;
-          float drift = (wave-.5)*1.35;
-          vec2 local = world.xz-pierLamp.xz;
-          vec2 visibility = waterLights(local);
-          vec2 streak = vec2(guideGlint(pierLamp.xz-offset,shift,drift),
-                             guideGlint(pierLamp.xz+offset,shift,drift));
-          // Preserve opaque silhouettes in the mirror. A reflected lamp
-          // already contributes its glass colour through the scene pass.
-          float openWater = 1.-reflected.a;
-          float facets = .095+.905*smoothstep(.45,.83,facet);
-          // The headland can occlude the ideal mirror point. Near the piles,
-          // the steepest wave faces still catch some direct light from above.
-          vec2 a = local+offset, b = local-offset;
-          vec2 nearby = exp(-vec2(dot(a,a),dot(b,b))*1.7)*smoothstep(-.1,.35,local.y);
-          float gleam = dot(visibility,streak*openWater*.83+nearby*.46);
-          c += amber*guide*facets*gleam;
-        }
-        c *= 1.-hullContact(p);
-        c = mix(c,haze+glow*vec3(.32,.14,.06),smoothstep(41.,85.,depth)*.72);
-        gl_FragColor = vec4(c,1.);
-      }`,
+  // Intersect the eye-to-mirrored-lamp ray with sea level. Ripple
+  // displacement is in world units, so each glint stays on its own post.
+  const guideGlint = Fn(([lamp, shift, rippleHeight, world]) => {
+    const axis = lamp.sub(cameraPosition.xz)
+    const hit = cameraPosition.xz.add(axis.mul(cameraPosition.y.div(cameraPosition.y.add(pierLamp.y))))
+    const relative = world.xz.sub(hit)
+    const along = normalize(axis)
+    const side = dot(relative, vec2(along.y.negate(), along.x)).add(shift)
+    const span = dot(relative, along).add(rippleHeight)
+    return exp(side.mul(side).mul(-33.0).sub(span.mul(span).mul(0.52)))
   })
+
+  const hash = Fn(([p]) => {
+    const v = fract(p.xyx.mul(vec3(0.1031, 0.103, 0.0973))).toVar()
+    v.addAssign(dot(v, v.yzx.add(33.33)))
+    return fract(v.x.add(v.y).mul(v.z))
+  })
+
+  // World-space rows narrow with perspective. Shift the origin per row
+  // to avoid aligning the highlights into vertical stripes.
+  const ripple = Fn(([p, speed]) => {
+    const row = floor(p.y)
+    const phase = hash(vec2(row, 13.1))
+    const u = p.x.add(phase.mul(7.0)).add(float(0.32).mul(sin(time.mul(speed).add(phase.mul(6.28)))))
+    const seed = hash(vec2(floor(u), row))
+    const wave = float(0.5).add(float(0.5).mul(sin(seed.mul(31.4).add(time.mul(speed)).add(phase.mul(6.28)))))
+    return vec3(seed, wave, phase)
+  })
+
+  // Keep the two specular paths separate during the change of key light.
+  const glitter = Fn(([body, radius, heading, elevation, far, crossSlope, facet, sparkle]) => {
+    const across = heading.add(body.x.div(body.z))
+    const slope = abs(elevation.sub(body.y))
+    const spread = radius.mul(float(0.63).add(far.mul(0.55))).add(slope.mul(0.027))
+    const lateral = across.add(crossSlope).div(spread)
+    const gleam = exp(slope.negate().div(float(0.105).add(day.mul(0.045)).add(float(1.0).sub(day).sub(night).mul(0.036))))
+    const glint = smoothstep(float(0.55).sub(gleam.mul(0.15)), float(0.76).sub(gleam.mul(0.14)), facet)
+    return exp(lateral.mul(lateral).negate()).mul(float(0.16).add(glint.mul(0.92))).mul(float(0.12).add(gleam.mul(0.88)))
+      .add(exp(abs(across).mul(-9.0)).mul(sparkle).mul(float(0.21).add(gleam.mul(0.41))))
+  })
+
+  const hullContact = Fn(([p]) => {
+    const q = p.sub(vec2(tenderPivot.x, tenderPivot.z)).sub(vec2(tenderPose.x, 0.0))
+    const contact = float(0.0).toVar()
+    If(abs(q.x).lessThanEqual(0.65).and(abs(q.y).lessThanEqual(1.32)), () => {
+      const lift = tenderPose.y.sub(q.x.mul(tenderPose.z)).sub(q.y.mul(tenderPose.w))
+      const beam = float(0.343).sub(float(0.21).mul(smoothstep(0.56, 1.04, q.y))).sub(float(0.09).mul(smoothstep(0.58, 0.8, q.y.negate())))
+      const d = abs(q.sub(vec2(0.0, 0.115))).sub(vec2(beam, 0.91))
+      contact.assign(float(1.0).sub(smoothstep(0.0, 0.17, length(max(d, vec2(0.0))))).mul(clamp(float(0.48).sub(lift.mul(2.8)), 0.26, 0.68)))
+    })
+    return contact
+  })
+
+  const material = new THREE.NodeMaterial()
+  material.fog = false
+  material.vertexNode = clipExpr
+  material.fragmentNode = Fn(() => {
+    const ray = vWorld.sub(cameraPosition)
+    const depth = ray.z.negate()
+    const heading = ray.x.div(depth)
+    const distanceToSun = abs(heading.add(sunPos.x.div(sunPos.z)))
+    const elevation = ray.y.negate().div(length(ray))
+    const shade = shadowAt(vWorld, vec3(0.0, 1.0, 0.0))
+    const far = smoothstep(9.0, 39.0, depth)
+    const shallow = smoothstep(5.0, 15.0, depth)
+    const p = vWorld.xz
+    const bank = shoreWeight(p)
+    // Coherent gusts move adjacent rows together. Short ripples are
+    // sheltered by the coast and fade before the far shore aliases.
+    const swell = sin(p.x.mul(0.84).add(p.y.mul(1.37)).sub(time.mul(0.78)))
+    const wind = vec2(p.x.add(swell.mul(0.19)), p.y.add(p.x.mul(0.037)))
+    const a = ripple(wind.mul(vec2(0.91, 2.76)), float(1.16))
+    const b = ripple(wind.mul(vec2(2.09, 5.1)), float(1.79))
+    const chop = a.x.mul(0.45).add(a.y.mul(0.29)).add(b.x.mul(0.26))
+    const wave = a.z.mul(0.38).add(b.y.mul(0.23)).add(b.z.mul(0.39))
+
+    const uv = vClip.xy.div(vClip.w).mul(0.5).add(0.5)
+    const distortion = vec2(chop, wave).sub(0.5).mul(vec2(0.028, 0.054))
+    // Use WebGPU's top-down render-target UV convention (v=0 at top).
+    // TextureNode flips Y automatically on the WebGL2 fallback backend.
+    const distortScale = float(1.0).sub(far.mul(0.77)).mul(float(1.0).sub(bank.mul(0.43)))
+    const mirrored = uv.add(vec2(distortion.x, distortion.y.negate()).mul(distortScale))
+    const reflected = texture(reflection.texture, clamp(mirrored, 0.001, 0.999)).level(0)
+
+    let deep = mix(vec3(0.066, 0.135, 0.28), vec3(0.023, 0.052, 0.122), night)
+    deep = mix(deep, vec3(0.074, 0.273, 0.474), day)
+    deep = deep.add(dawn.mul(vec3(0.038, 0.083, 0.092)))
+    deep = deep.add(bank.mul(mix(vec3(0.014, 0.058, 0.065), vec3(0.005, 0.148, 0.086), day)))
+    const haze = mist.mul(vec3(0.85, 0.9, 0.97)).mul(float(1.0).sub(night.mul(0.18)))
+    const dusk = float(1.0).sub(day).sub(night)
+    const glow = exp(distanceToSun.mul(-6.0)).mul(dusk.sub(dawn.mul(0.46))).mul(sunVis)
+
+    const c = mix(deep, haze, shallow.mul(0.24).add(far.mul(0.73)))
+      .add(vec3(0.27, 0.164, 0.115).mul(glow).mul(shallow.add(far.mul(0.53))))
+      .add(chop.sub(0.47).mul(vec3(0.14, 0.15, 0.18)).mul(float(1.0).sub(far.mul(0.52))))
+      .mul(float(1.0).sub(shade.mul(float(0.13).add(day.mul(0.14)))))
+      .toVar()
+
+    // Empty reflection pixels carry zero alpha. The reflected land masks
+    // the warm sky path, while the short blue ripples cross both surfaces.
+    const tint = mix(vec3(0.52, 0.61, 0.76), vec3(0.83, 0.83, 0.91), far)
+    const mirror = float(0.87).sub(wave.mul(0.31)).mul(float(1.0).sub(smoothstep(32.0, 68.0, depth).mul(0.45)))
+    c.assign(c.mul(float(1.0).sub(reflected.a.mul(mirror))).add(reflected.rgb.mul(tint).mul(mirror)))
+
+    const crest = smoothstep(0.78, 0.87, a.x.mul(0.5).add(a.y.mul(0.25)).add(b.x.mul(0.25)))
+    const fine = smoothstep(0.87, 0.96, b.x.mul(0.47).add(b.y.mul(0.34)).add(a.z.mul(0.19)))
+    const exposed = float(0.66).add(swell.mul(0.26)).mul(float(1.0).sub(bank.mul(0.63))).mul(float(1.0).sub(far.mul(0.58)))
+    c.addAssign(vec3(0.27, 0.39, 0.55).mul(crest.mul(0.49).add(fine.mul(0.22))).mul(float(1.0).sub(night.mul(0.58))).mul(exposed))
+
+    const crossSlope = wave.sub(0.5).mul(0.049).add(b.x.sub(0.5).mul(0.016))
+    const facet = a.z.mul(0.43).add(b.x.mul(0.28)).add(b.y.mul(0.29))
+    const sparkle = smoothstep(0.77, 0.94, b.x.mul(0.63).add(a.y.mul(0.37)))
+    const paths = vec3(0.0).toVar()
+    If(sunVis.greaterThan(0.001), () => {
+      const solar = mix(vec3(1.0, 0.74, 0.52), vec3(1.0, 0.96, 0.87), day).add(dawn.mul(vec3(0.0, 0.135, 0.181)))
+      paths.addAssign(solar.mul(sunVis).mul(glitter(sunPos, sunRadius, heading, elevation, far, crossSlope, facet, sparkle)))
+    })
+    If(moonVis.greaterThan(0.001), () => {
+      paths.addAssign(vec3(0.505, 0.59, 0.69).mul(moonVis).mul(glitter(moonPos, moonRadius, heading, elevation, far, crossSlope, facet, sparkle)))
+    })
+    c.addAssign(paths.mul(float(1.0).sub(reflected.a.mul(0.89))).mul(float(1.0).sub(shade)))
+
+    If(
+      guide.greaterThan(0.0)
+        .and(vWorld.z.greaterThan(pierLamp.z.sub(1.5)))
+        .and(vWorld.z.lessThan(pierLamp.z.add(7.0)))
+        .and(abs(vWorld.x.sub(pierLamp.x)).lessThan(6.0)),
+      () => {
+        const offset = vec2(lampOffset, 0.0)
+        const shift = chop.sub(0.5).mul(0.49)
+        const drift = wave.sub(0.5).mul(1.35)
+        const local = vWorld.xz.sub(pierLamp.xz)
+        const visibility = waterLights(local)
+        const streak = vec2(
+          guideGlint(pierLamp.xz.sub(offset), shift, drift, vWorld),
+          guideGlint(pierLamp.xz.add(offset), shift, drift, vWorld),
+        )
+        // Preserve opaque silhouettes in the mirror. A reflected lamp
+        // already contributes its glass colour through the scene pass.
+        const openWater = float(1.0).sub(reflected.a)
+        const facets = float(0.095).add(smoothstep(0.45, 0.83, facet).mul(0.905))
+        // The headland can occlude the ideal mirror point. Near the piles,
+        // the steepest wave faces still catch some direct light from above.
+        const la = local.add(offset)
+        const lb = local.sub(offset)
+        const nearby = exp(vec2(dot(la, la), dot(lb, lb)).mul(-1.7)).mul(smoothstep(-0.1, 0.35, local.y))
+        const gleam = dot(visibility, streak.mul(openWater).mul(0.83).add(nearby.mul(0.46)))
+        c.addAssign(amber.mul(guide).mul(facets).mul(gleam))
+      },
+    )
+
+    c.mulAssign(float(1.0).sub(hullContact(p)))
+    c.assign(mix(c, haze.add(glow.mul(vec3(0.32, 0.14, 0.06))), smoothstep(41.0, 85.0, depth).mul(0.72)))
+    return vec4(c, 1.0)
+  })()
+
   const water = new THREE.Mesh(new THREE.PlaneGeometry(640, 280), material)
   water.rotation.x = -Math.PI / 2
   water.position.z = -120

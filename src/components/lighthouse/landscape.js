@@ -1,4 +1,5 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
+import { texture, vec2 } from 'three/tsl'
 import { plantTree, speciesAt } from './vegetation.js'
 import { buildReefs, emitGround } from './ground.js'
 import { grain, plain } from './surfaceAtlas.js'
@@ -361,13 +362,12 @@ function buildCoast(box, random, inlandBox) {
 // clamped samples in the open sea return zero, not a streak of shallow water.
 const coastSize = 176
 const coastCenterZ = -24
-export const coastGLSL = `
-  uniform sampler2D coastMap;
-  float shoreWeight(vec2 p) {
-    vec2 uv = (p / ${step} + vec2(.5,${.5 - coastCenterZ})) / ${coastSize}. + .5;
-    return texture2D(coastMap,uv).r;
+export function createShoreWeight(coastMap) {
+  return (p) => {
+    const uv = p.div(step).add(vec2(0.5, 0.5 - coastCenterZ)).div(coastSize).add(0.5)
+    return texture(coastMap, uv).level(0).r
   }
-`
+}
 
 function bakeShallows(cells) {
   const data = new Uint8Array(coastSize * coastSize)
@@ -393,19 +393,17 @@ function bakeShallows(cells) {
 
 export function buildLandscape(material) {
   const random = randomSequence(59123)
-  const offsets = [], sizes = [], colors = [[], [], []], kinds = [], grains = [], ambient = []
+  const centerKinds = [], sizeGrains = [], paletteBytes = []
   function box(x, base, z, w, h, d, palette, kind = 0, shade = 1, corners) {
-    offsets.push(x, base + h / 2, z)
-    sizes.push(w, h, d)
-    kinds.push(kind)
-    grains.push(palette[3] ?? plain)
-    if (corners) {
-      for (const corner of corners) ambient.push(Math.round(255 * corner))
-    } else ambient.push(255, 255, 255, 255)
+    centerKinds.push(x, base + h / 2, z, kind)
+    sizeGrains.push(w, h, d, palette[3] ?? plain)
     for (let i = 0; i < 3; i++) {
       const c = palette[i]
-      colors[i].push((c >> 16) * shade, ((c >> 8) & 255) * shade, (c & 255) * shade)
+      paletteBytes.push((c >> 16) * shade, ((c >> 8) & 255) * shade, (c & 255) * shade, 255)
     }
+    if (corners) {
+      for (const corner of corners) paletteBytes.push(Math.round(255 * corner))
+    } else paletteBytes.push(255, 255, 255, 255)
   }
   buildLighthouse(box)
   buildApproach(box)
@@ -414,44 +412,49 @@ export function buildLandscape(material) {
   buildTender(box)
   const inland = []
   function inlandBox(x, base, z, w, h, d, palette, kind, shade, corners) {
-    inland.push(kinds.length)
+    inland.push(centerKinds.length / 4)
     box(x, base, z, w, h, d, palette, kind, shade, corners)
   }
   const cells = buildCoast(box, random, inlandBox)
 
-  const cube = new THREE.BoxGeometry()
-  const geometry = new THREE.InstancedBufferGeometry()
-  geometry.index = cube.index
-  geometry.setAttribute('position', cube.attributes.position)
-  geometry.setAttribute('normal', cube.attributes.normal)
-  geometry.instanceCount = kinds.length
-  geometry.setAttribute('center', new THREE.InstancedBufferAttribute(new Float32Array(offsets), 3))
-  geometry.setAttribute('size', new THREE.InstancedBufferAttribute(new Float32Array(sizes), 3))
-  geometry.setAttribute('kind', new THREE.InstancedBufferAttribute(new Uint8Array(kinds), 1))
-  geometry.setAttribute('grain', new THREE.InstancedBufferAttribute(new Uint8Array(grains), 1))
-  geometry.setAttribute('ambient', new THREE.InstancedBufferAttribute(new Uint8Array(ambient), 4, true))
-  for (const [i, face] of ['front', 'side', 'top'].entries()) {
-    geometry.setAttribute(face, new THREE.InstancedBufferAttribute(new Uint8Array(colors[i]), 3, true))
-  }
-  // Partition all attributes identically, once. Both passes then draw from
-  // the same GPU buffers, with a shorter instance range for the mirror.
-  const mirrorCount = kinds.length - inland.length
-  for (const attribute of Object.values(geometry.attributes)) {
-    if (!attribute.isInstancedBufferAttribute) continue
-    const { array, itemSize } = attribute
-    let end = kinds.length, tail = inland.length - 1
+  const count = centerKinds.length / 4
+  const mirrorCount = count - inland.length
+  const centerKindArray = new Float32Array(centerKinds)
+  const sizeGrainArray = new Float32Array(sizeGrains)
+  const paletteArray = new Uint8Array(paletteBytes)
+
+  // Partition all instance buffers identically, once. Both passes then draw
+  // from the same GPU buffers, with a shorter instance range for the mirror.
+  for (const [array, stride] of [[centerKindArray, 4], [sizeGrainArray, 4], [paletteArray, 16]]) {
+    let end = count, tail = inland.length - 1
     for (const i of inland) {
       if (i >= mirrorCount) break
       while (inland[tail] === end - 1) { end--; tail-- }
       end--
-      for (let k = 0; k < itemSize; k++) {
-        const a = i * itemSize + k, b = end * itemSize + k
+      for (let k = 0; k < stride; k++) {
+        const a = i * stride + k, b = end * stride + k
         const temp = array[a]
         array[a] = array[b]
         array[b] = temp
       }
     }
   }
+
+  const cube = new THREE.BoxGeometry()
+  const geometry = new THREE.InstancedBufferGeometry()
+  geometry.index = cube.index
+  geometry.setAttribute('position', cube.attributes.position)
+  geometry.setAttribute('normal', cube.attributes.normal)
+  geometry.instanceCount = count
+  geometry.setAttribute('centerKind', new THREE.InstancedBufferAttribute(centerKindArray, 4))
+  geometry.setAttribute('sizeGrain', new THREE.InstancedBufferAttribute(sizeGrainArray, 4))
+  // Pack 4 normalized uint8x4 attributes into one 16-byte interleaved buffer
+  // so total vertex buffers stay at 5 (WebGPU maxVertexBuffers default is 8).
+  const paletteBuffer = new THREE.InstancedInterleavedBuffer(paletteArray, 16)
+  geometry.setAttribute('front', new THREE.InterleavedBufferAttribute(paletteBuffer, 3, 0, true))
+  geometry.setAttribute('side', new THREE.InterleavedBufferAttribute(paletteBuffer, 3, 4, true))
+  geometry.setAttribute('top', new THREE.InterleavedBufferAttribute(paletteBuffer, 3, 8, true))
+  geometry.setAttribute('ambient', new THREE.InterleavedBufferAttribute(paletteBuffer, 4, 12, true))
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false // The instance offsets extend beyond the unit box bounds.
   return { mesh, mirrorCount, coastMap: bakeShallows(cells) }

@@ -11,7 +11,7 @@ export default defineConfig({
     __VUE_OPTIONS_API__: false,
   },
   build: {
-    chunkSizeWarningLimit: 650,
+    chunkSizeWarningLimit: 900,
     rolldownOptions: {
       output: {
         codeSplitting: {

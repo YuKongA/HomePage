@@ -1,8 +1,8 @@
 import { cameraBlend } from '../../heroViewport.js'
 
-// Both the camera and the stills use the same 1600 × 900 reference frame.
-// The drawing buffer also covers the drawer and overscroll. It must not set
-// the zoom: those extra pixels change when the controls move below the bay.
+// The camera uses the 1600 × 900 reference frame. The drawing buffer also
+// covers the drawer and overscroll, so it must not set the zoom when controls
+// move below the bay.
 export function frameBay(width, { viewportWidth, viewportHeight, clearance, safeTop, bleed }) {
   const aspect = width / viewportHeight
   const room = Math.min(1, Math.max(0, (aspect - 1) / 0.65))
@@ -21,22 +21,5 @@ export function frameBay(width, { viewportWidth, viewportHeight, clearance, safe
     rightSweep: mix(0.28 + 0.18 * room, 0.28),
     leftSweep: mix(0.68 + 0.32 * room, 0.46),
     pitch: mix(1, 0.5),
-  }
-}
-
-export function stillCrop(width, height, frame) {
-  const { left, top, scale } = frame
-  // The live scene can see beyond the painted edges. Cover extra width
-  // without shifting the tower, and feather only the exposed edges.
-  const tower = left + 400 * scale
-  const zoom = Math.max(scale, tower / 400, (width - tower) / 1200)
-  const imageHeight = 900 * zoom
-  return {
-    width: `${1600 * zoom}px`,
-    height: `${imageHeight}px`,
-    left: `${tower - 400 * zoom}px`,
-    top: `${top}px`,
-    '--fade-top': `${Math.min(top, imageHeight * 0.07)}px`,
-    '--fade-bottom': `${Math.min(Math.max(0, height - top - imageHeight), imageHeight * 0.09)}px`,
   }
 }

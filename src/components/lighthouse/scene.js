@@ -1,158 +1,217 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
+import {
+  Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
+  clamp, cos, dot, exp, float, max, min, mix, normalLocal, normalize, positionLocal,
+  select, sin, smoothstep, texture, uniform, varying, varyingProperty, vec2, vec3, vec4,
+} from 'three/tsl'
 import { buildLandscape, randomSequence, tenderCleatX, tenderPivot } from './landscape.js'
-import { createSurfaceAtlas, grain, plain } from './surfaceAtlas.js'
+import { createSurfaceAtlas, grain, grainLayers, plain } from './surfaceAtlas.js'
 import { createView } from './view.js'
 import { createFrameBudget } from './quality.js'
 import { createTower } from './tower.js'
 import { createPierVisibility } from './pierShadows.js'
 import { createMountains } from './mountains.js'
-import { createAtmosphere, createShadows, shadowGLSL } from './atmosphere.js'
+import { createAtmosphere, createShadowAt, createShadows } from './atmosphere.js'
 import { createSky } from './sky.js'
-import { createGlazing, createLights, createLightEffects, localLightGLSL } from './lights.js'
+import { createSkyAtlas } from './skyAtlas.js'
+import { createGlazing, createLightEffects, createLights, createLocalLight } from './lights.js'
 import { createWater } from './water.js'
+
+const rot2 = (v, c, s) => vec2(c.mul(v.x).add(s.mul(v.y)), s.negate().mul(v.x).add(c.mul(v.y)))
 
 // The scene uses a painted, display-referred palette throughout both passes.
 // Keep the same RGB values in the reflection texture as on the canvas.
-function shorelineMaterial(uniforms) {
-  const surfaceAtlas = createSurfaceAtlas(randomSequence(86071))
-  const surfaceVaryings = `
-    varying vec3 world, paint, face;
-    varying vec2 grainUV;
-    flat varying vec3 capColor;
-    flat varying float surface, layer;
-    varying float height, ao, belowTop, boardEdge;`
-  return new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, surfaceAtlas: { value: surfaceAtlas } },
-    vertexShader: `
-      attribute vec3 center, size, front, side, top;
-      attribute float kind, grain;
-      attribute vec4 ambient;
-      uniform vec4 tenderPose;
-      ${surfaceVaryings}
-      void main() {
-        world = center + position*size;
-        paint = normal.y > .5 ? top : normal.x > .5 ? side : front;
-        if (normal.y < -.5) paint *= .73;
-        surface = kind;
-        face = normal;
-        height = position.y + .5;
-        belowTop = (.5-position.y)*size.y;
-        boardEdge = position.z;
-        capColor = top;
-        // Box projection in metres: adjacent rock faces line up, and a long
-        // board has the same grain pitch as a short one. No camera-space UVs.
-        vec2 uv = abs(normal.y) > .5 ? world.xz : abs(normal.x) > .5 ? world.zy : world.xy;
-        float pitch = grain == ${grain.needles}. || grain == ${grain.leaves}. ? 1.28 : 1.04;
-        if (grain == ${grain.bark}. || grain == ${grain.birch}.) pitch = .68;
-        grainUV = uv/pitch;
-        layer = grain;
-        if (grain == ${grain.bark}. && normal.y > .5) {
-          grainUV = position.xz+.5;
-          layer = ${grain.rings}.;
-        }
-        // Subtle multi-frequency wave bobbing & roll for the moored tender
-        // (kind 10) and weighted tether sway for its mooring line (kind 11).
-        if (kind > 9.5) {
-          float w = kind > 10.5 ? clamp((center.x - ${tenderCleatX.toFixed(3)}) / .30, 0., 1.) : 1.;
-          float roll = tenderPose.z * w;
-          float pitch = tenderPose.w * w;
-          vec3 pivot = vec3(${tenderPivot.x.toFixed(3)}, ${tenderPivot.y.toFixed(3)}, ${tenderPivot.z.toFixed(3)});
-          vec3 p = world - pivot;
-          float cr = cos(roll), sr = sin(roll);
-          p.xy = mat2(cr, -sr, sr, cr) * p.xy;
-          float cp = cos(pitch), sp = sin(pitch);
-          p.yz = mat2(cp, -sp, sp, cp) * p.yz;
-          world = p + pivot + vec3(tenderPose.xy * w, 0.);
-          face.xy = mat2(cr, -sr, sr, cr) * face.xy;
-          face.yz = mat2(cp, -sp, sp, cp) * face.yz;
-          face = normalize(face);
-        }
-        vec2 coord = position.xz + .5;
-        vec2 row = mix(ambient.xz, ambient.yw, coord.x);
-        ao = mix(1.,mix(row.x,row.y,coord.y),normal.y > .5 ? 1. : .45);
-        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
-      }`,
-    fragmentShader: `
-      ${shadowGLSL}
-      ${surfaceVaryings}
-      uniform highp sampler2DArray surfaceAtlas;
-      uniform float night, day, dawn;
-      uniform vec3 sun, keyColor, mist;
-      ${localLightGLSL}
-      vec3 pigment(float detail) {
-          if (cameraPosition.y < 0. || layer == ${plain}. || detail <= 0.) return paint;
-          float tone = (texture(surfaceAtlas,vec3(grainUV,layer)).r-128./255.)*.46;
-          vec3 c = paint;
-          if (layer == ${grain.timber}. && face.y > .5) {
-            c *= 1.-.09*smoothstep(.39,.5,abs(boardEdge));
-          }
-          return mix(paint,c*(1.+tone),detail);
-      }
-      vec3 illuminate() {
-          // Full relief within six units. Fade to plain silhouettes at 25,
-          // using the same world depth for the camera and its reflection.
-          float t = clamp((25.-(cameraPosition.z-world.z))/19.,0.,1.);
-          float detail = t*t*(1.7-.7*t);
-          bool foliage = layer == ${grain.needles}. || layer == ${grain.leaves}.;
-          vec3 c = pigment(foliage ? mix(detail,t,.45) : detail);
-          float up = max(face.y,0.);
-          float incidence = max(dot(face,sun),0.);
-          float shadow = incidence > 0. ? shadowAt(world,face) : 0.;
-          float direct = (1.-shadow)*smoothstep(0.,.36,incidence);
-          float contact = ao * (.91+.09*height) * (.77+.23*smoothstep(0.,.54,world.y));
-          if (surface == 4.) contact *= .71+.29*smoothstep(0.,.36,height);
-          if (foliage) {
-            contact *= 1.-.075*detail*(1.-smoothstep(0.,.65,height));
-          }
-          // Only the cap and its shallow fringe are green. The exposed
-          // earth below keeps the same brown in daylight and moonlight.
-          float turf = 0.;
-          if (surface == 7.) {
-            turf = 1.-smoothstep(.034,.047,belowTop);
-            if (face.y == 0.) c = mix(c,capColor*.84,turf);
-          }
-          if (surface == 5. || surface == 7.) {
-            c *= mix(vec3(1.),vec3(1.06,1.31,.96),day*(surface == 5. ? 1. : turf));
-          }
-          vec3 daylight = c*vec3(.94,1.,1.055) + (1.-c)*vec3(.066,.11,.109);
-          vec3 midnight = c*vec3(.41,.53,.75)+vec3(.012,.027,.056);
-          c = mix(c,midnight,night);
-          c = mix(c,daylight,day);
-          c += vec3(-.012,.024,.046)*dawn;
-          float skyFill = night*(.24+.54*up+.22*direct);
-          if (foliage || surface == 4.) c += skyFill*vec3(.025,.053,.066);
-          if (layer == ${grain.timber}.) c += skyFill*vec3(.055,.067,.083);
-          c *= 1. - up*(.036+.11*day);
-          c += keyColor*direct*(vec3(.055)+.2*c)*(.62+.93*day);
-          c *= contact;
-          // Separate moonlit grass shelves from the cool, much darker wet
-          // rock below them. Preserve the occlusion under trunks and eaves.
-          if (surface == 6. || surface == 7.) {
-            float wet = (1.-smoothstep(.075,.32,world.y))*(1.-up);
-            c *= 1.-night*(1.-up)*.24-.17*wet;
-            c += keyColor*.048*wet*incidence;
-            c += night*up*contact*(.38+.62*direct)*mix(vec3(.038,.05,.08),vec3(.047,.108,.13),turf);
-          }
-          c = localLight(c);
-          // A soft shoulder preserves the white wall's two distinct faces.
-          vec3 excess = max(c-.78,0.);
-          return mix(c,min(c,.78)+.22*excess/(.22+excess),day);
-      }
-      void main() {
-        vec3 ray = world - cameraPosition;
-        float depth = -ray.z;
-        float dusk = 1.-night-day;
-        float alignment = exp(-abs(ray.x / depth + sun.x / sun.z)*5.2);
-        float fog = smoothstep(18.,61.,depth)*(.77+.06*dawn);
-        if (surface == 5.) fog *= 1.-day*.17;
-        if (surface == 4.) fog *= .67;
-        if (surface == 6. || surface == 7.) fog *= 1.-night*.38;
-        float low = (1.-smoothstep(.25,3.,world.y))*smoothstep(43.,60.,depth);
-        fog += low * .075;
-        vec3 haze = mist+alignment*(vec3(.26,.087,.085)*(dusk-dawn)+vec3(.16,.115,.068)*dawn);
-        gl_FragColor = vec4(mix(illuminate(),haze,fog*(.76+.24*ao)),1.);
-      }`,
-  })
+function shorelineMaterial(uniforms, surfaceAtlas) {
+  const {
+    tenderPose, night, day, dawn, sun, keyColor, mist,
+    shadowDepth, lightMatrix, shadowTexel,
+  } = uniforms
+  const shadowAt = createShadowAt(shadowDepth, lightMatrix, shadowTexel)
+  const localLight = createLocalLight(uniforms)
+
+  const centerKindAttr = attribute('centerKind', 'vec4')
+  const sizeGrainAttr = attribute('sizeGrain', 'vec4')
+  const centerAttr = centerKindAttr.xyz
+  const sizeAttr = sizeGrainAttr.xyz
+  const kindAttr = centerKindAttr.w
+  const grainAttr = sizeGrainAttr.w
+  const frontAttr = attribute('front', 'vec3')
+  const sideAttr = attribute('side', 'vec3')
+  const topAttr = attribute('top', 'vec3')
+  const ambientAttr = attribute('ambient', 'vec4')
+
+  const vWorld = varyingProperty('vec3', 'vShoreWorld')
+  const vFace = varyingProperty('vec3', 'vShoreFace')
+  const vPaint = varyingProperty('vec3', 'vShorePaint')
+  const vGrainUV = varyingProperty('vec2', 'vShoreGrainUV')
+  const vHeight = varyingProperty('float', 'vShoreHeight')
+  const vAO = varyingProperty('float', 'vShoreAO')
+  const vBelowTop = varyingProperty('float', 'vShoreBelowTop')
+  const vBoardEdge = varyingProperty('float', 'vShoreBoardEdge')
+
+  const isBarkCap = grainAttr.equal(float(grain.bark)).and(normalLocal.y.greaterThan(0.5))
+  const vCapColor = varying(topAttr, 'vShoreCapColor').setInterpolation('flat')
+  const vSurface = varying(kindAttr, 'vShoreSurface').setInterpolation('flat')
+  const vLayer = varying(select(isBarkCap, float(grain.rings), grainAttr), 'vShoreLayer').setInterpolation('flat')
+
+  const material = new THREE.NodeMaterial()
+  material.fog = false
+  material.vertexNode = Fn(() => {
+    const world = centerAttr.add(positionLocal.mul(sizeAttr)).toVar()
+    const basePaint = select(
+      normalLocal.y.greaterThan(0.5),
+      topAttr,
+      select(normalLocal.x.greaterThan(0.5), sideAttr, frontAttr),
+    )
+    const paint = select(normalLocal.y.lessThan(-0.5), basePaint.mul(0.73), basePaint)
+    const face = normalLocal.toVar()
+
+    // Box projection in metres: adjacent rock faces line up, and a long
+    // board has the same grain pitch as a short one. No camera-space UVs.
+    const uv = select(
+      abs(normalLocal.y).greaterThan(0.5),
+      world.xz,
+      select(abs(normalLocal.x).greaterThan(0.5), world.zy, world.xy),
+    )
+    const isFoliageGrain = grainAttr.equal(float(grain.needles)).or(grainAttr.equal(float(grain.leaves)))
+    const isBarkGrain = grainAttr.equal(float(grain.bark)).or(grainAttr.equal(float(grain.birch)))
+    const pitch = select(isBarkGrain, float(0.68), select(isFoliageGrain, float(1.28), float(1.04)))
+    const grainUV = select(isBarkCap, positionLocal.xz.add(0.5), uv.div(pitch))
+
+    // Subtle multi-frequency wave bobbing & roll for the moored tender
+    // (kind 10) and weighted tether sway for its mooring line (kind 11).
+    If(kindAttr.greaterThan(9.5), () => {
+      const w = select(kindAttr.greaterThan(10.5), clamp(centerAttr.x.sub(tenderCleatX).div(0.30), 0.0, 1.0), float(1.0))
+      const roll = tenderPose.z.mul(w)
+      const pitchAngle = tenderPose.w.mul(w)
+      const pivot = vec3(tenderPivot.x, tenderPivot.y, tenderPivot.z)
+      const p = world.sub(pivot).toVar()
+      const cr = cos(roll)
+      const sr = sin(roll)
+      p.xy.assign(rot2(p.xy, cr, sr))
+      const cp = cos(pitchAngle)
+      const sp = sin(pitchAngle)
+      p.yz.assign(rot2(p.yz, cp, sp))
+      world.assign(p.add(pivot).add(vec3(tenderPose.xy.mul(w), 0.0)))
+      face.xy.assign(rot2(face.xy, cr, sr))
+      face.yz.assign(rot2(face.yz, cp, sp))
+      face.assign(normalize(face))
+    })
+
+    const coord = positionLocal.xz.add(0.5)
+    const row = mix(ambientAttr.xz, ambientAttr.yw, coord.x)
+    const ao = mix(float(1.0), mix(row.x, row.y, coord.y), select(normalLocal.y.greaterThan(0.5), float(1.0), float(0.45)))
+
+    vWorld.assign(world)
+    vFace.assign(face)
+    vPaint.assign(paint)
+    vGrainUV.assign(grainUV)
+    vHeight.assign(positionLocal.y.add(0.5))
+    vAO.assign(ao)
+    vBelowTop.assign(float(0.5).sub(positionLocal.y).mul(sizeAttr.y))
+    vBoardEdge.assign(positionLocal.z)
+
+    return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(world, 1.0))
+  })()
+
+  material.fragmentNode = Fn(() => {
+    // Sample mipmapped surface atlas and shadow map in uniform control flow for WGSL uniformity.
+    const atlasSample = texture(surfaceAtlas, vGrainUV).depth(clamp(vLayer, 0.0, grainLayers - 1)).r
+    const shadowSample = shadowAt(vWorld, vFace)
+
+    // Full relief within six units. Fade to plain silhouettes at 25,
+    // using the same world depth for the camera and its reflection.
+    const t = clamp(float(25.0).sub(cameraPosition.z.sub(vWorld.z)).div(19.0), 0.0, 1.0)
+    const detail = t.mul(t).mul(float(1.7).sub(t.mul(0.7)))
+    const foliage = vLayer.equal(float(grain.needles)).or(vLayer.equal(float(grain.leaves)))
+    const grainDetail = select(foliage, mix(detail, t, 0.45), detail)
+
+    const tone = atlasSample.sub(128.0 / 255.0).mul(0.46)
+    const timberEdge = select(
+      vLayer.equal(float(grain.timber)).and(vFace.y.greaterThan(0.5)),
+      float(1.0).sub(float(0.09).mul(smoothstep(0.39, 0.5, abs(vBoardEdge)))),
+      float(1.0),
+    )
+    const grained = mix(vPaint, vPaint.mul(timberEdge).mul(float(1.0).add(tone)), grainDetail)
+    const plainPixel = cameraPosition.y.lessThan(0.0).or(vLayer.equal(float(plain))).or(grainDetail.lessThanEqual(0.0))
+    const c = select(plainPixel, vPaint, grained).toVar()
+
+    const up = max(vFace.y, 0.0)
+    const incidence = max(dot(vFace, sun), 0.0)
+    const shadow = select(incidence.greaterThan(0.0), shadowSample, float(0.0))
+    const direct = float(1.0).sub(shadow).mul(smoothstep(0.0, 0.36, incidence))
+
+    const contact = vAO.mul(float(0.91).add(vHeight.mul(0.09))).mul(float(0.77).add(smoothstep(0.0, 0.54, vWorld.y).mul(0.23))).toVar()
+    If(vSurface.equal(4.0), () => {
+      contact.mulAssign(float(0.71).add(smoothstep(0.0, 0.36, vHeight).mul(0.29)))
+    })
+    If(foliage, () => {
+      contact.mulAssign(float(1.0).sub(float(0.075).mul(detail).mul(float(1.0).sub(smoothstep(0.0, 0.65, vHeight)))))
+    })
+
+    // Only the cap and its shallow fringe are green. The exposed
+    // earth below keeps the same brown in daylight and moonlight.
+    const turf = float(0.0).toVar()
+    If(vSurface.equal(7.0), () => {
+      turf.assign(float(1.0).sub(smoothstep(0.034, 0.047, vBelowTop)))
+      If(vFace.y.equal(0.0), () => {
+        c.assign(mix(c, vCapColor.mul(0.84), turf))
+      })
+    })
+    If(vSurface.equal(5.0).or(vSurface.equal(7.0)), () => {
+      c.mulAssign(mix(vec3(1.0), vec3(1.06, 1.31, 0.96), day.mul(select(vSurface.equal(5.0), float(1.0), turf))))
+    })
+
+    const daylight = c.mul(vec3(0.94, 1.0, 1.055)).add(vec3(1.0).sub(c).mul(vec3(0.066, 0.11, 0.109)))
+    const midnight = c.mul(vec3(0.41, 0.53, 0.75)).add(vec3(0.012, 0.027, 0.056))
+    c.assign(mix(c, midnight, night))
+    c.assign(mix(c, daylight, day))
+    c.addAssign(vec3(-0.012, 0.024, 0.046).mul(dawn))
+
+    const skyFill = night.mul(float(0.24).add(up.mul(0.54)).add(direct.mul(0.22)))
+    If(foliage.or(vSurface.equal(4.0)), () => {
+      c.addAssign(skyFill.mul(vec3(0.025, 0.053, 0.066)))
+    })
+    If(vLayer.equal(float(grain.timber)), () => {
+      c.addAssign(skyFill.mul(vec3(0.055, 0.067, 0.083)))
+    })
+
+    c.mulAssign(float(1.0).sub(up.mul(float(0.036).add(day.mul(0.11)))))
+    c.addAssign(keyColor.mul(direct).mul(vec3(0.055).add(c.mul(0.2))).mul(float(0.62).add(day.mul(0.93))))
+    c.mulAssign(contact)
+
+    // Separate moonlit grass shelves from the cool, much darker wet
+    // rock below them. Preserve the occlusion under trunks and eaves.
+    If(vSurface.equal(6.0).or(vSurface.equal(7.0)), () => {
+      const wet = float(1.0).sub(smoothstep(0.075, 0.32, vWorld.y)).mul(float(1.0).sub(up))
+      c.mulAssign(float(1.0).sub(night.mul(float(1.0).sub(up)).mul(0.24)).sub(wet.mul(0.17)))
+      c.addAssign(keyColor.mul(0.048).mul(wet).mul(incidence))
+      c.addAssign(night.mul(up).mul(contact).mul(float(0.38).add(direct.mul(0.62))).mul(mix(vec3(0.038, 0.05, 0.08), vec3(0.047, 0.108, 0.13), turf)))
+    })
+
+    c.assign(localLight(c, vWorld, vFace, vSurface))
+
+    // A soft shoulder preserves the white wall's two distinct faces.
+    const excess = max(c.sub(0.78), 0.0)
+    const illuminated = mix(c, min(c, 0.78).add(excess.mul(0.22).div(excess.add(0.22))), day)
+
+    const ray = vWorld.sub(cameraPosition)
+    const depth = ray.z.negate()
+    const dusk = float(1.0).sub(night).sub(day)
+    const alignment = exp(abs(ray.x.div(depth).add(sun.x.div(sun.z))).mul(-5.2))
+    const fog = smoothstep(18.0, 61.0, depth).mul(float(0.77).add(dawn.mul(0.06))).toVar()
+    If(vSurface.equal(5.0), () => { fog.mulAssign(float(1.0).sub(day.mul(0.17))) })
+    If(vSurface.equal(4.0), () => { fog.mulAssign(0.67) })
+    If(vSurface.equal(6.0).or(vSurface.equal(7.0)), () => { fog.mulAssign(float(1.0).sub(night.mul(0.38))) })
+    const low = float(1.0).sub(smoothstep(0.25, 3.0, vWorld.y)).mul(smoothstep(43.0, 60.0, depth))
+    fog.addAssign(low.mul(0.075))
+    const haze = mist.add(alignment.mul(
+      vec3(0.26, 0.087, 0.085).mul(dusk.sub(dawn)).add(vec3(0.16, 0.115, 0.068).mul(dawn)),
+    ))
+    return vec4(mix(illuminated, haze, fog.mul(float(0.76).add(vAO.mul(0.24)))), 1.0)
+  })()
+
+  return material
 }
 
 // One pose drives the hull, mooring, mirror and water contact.
@@ -165,31 +224,46 @@ function moveTender(pose, t) {
   )
 }
 
-export function createScene(canvas, props) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: false })
+export async function createScene(canvas, props, onDeviceLost) {
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false, stencil: false })
+  try {
+    await renderer.init()
+  } catch (error) {
+    try { renderer.dispose() } catch {}
+    throw error
+  }
+  // Output display-referred RGB directly (no tone mapping or extra sRGB copy pass).
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+  renderer.toneMapping = THREE.NoToneMapping
   renderer.setClearColor(0, 0)
+
   const scene = new THREE.Scene()
   const view = createView()
   const atmosphere = createAtmosphere(props.hour ?? props.atmosphere)
   const shadows = createShadows()
   const budget = createFrameBudget()
-  const reflection = new THREE.WebGLRenderTarget(1, 1)
+  const reflection = new THREE.RenderTarget(1, 1)
   const level = () => props.lit ? props.brightness / 100 : 0
   const lights = createLights(level())
+  const surfaceAtlas = createSurfaceAtlas(randomSequence(86071))
+  const skyAtlas = createSkyAtlas()
+
+  const { mesh: shore, mirrorCount, coastMap } = buildLandscape(null)
+  const fullCount = shore.geometry.instanceCount
+  const pierVisibility = createPierVisibility(shore.geometry)
   const uniforms = {
-    time: { value: 0 },
-    tenderPose: { value: new THREE.Vector4() },
+    time: uniform(0),
+    tenderPose: uniform(new THREE.Vector4()),
     ...lights.uniforms,
     ...atmosphere.uniforms,
     ...shadows.uniforms,
-    pierVisibility: { value: null },
+    coastMap,
+    pierVisibility,
   }
-  const { mesh: shore, mirrorCount, coastMap } = buildLandscape(shorelineMaterial(uniforms))
-  const fullCount = shore.geometry.instanceCount
-  uniforms.coastMap = { value: coastMap }
-  uniforms.pierVisibility.value = createPierVisibility(shore.geometry)
-  const tower = createTower(shore.material)
-  const sky = createSky(uniforms)
+  const coastMaterial = shorelineMaterial(uniforms, surfaceAtlas)
+  shore.material = coastMaterial
+  const tower = createTower(coastMaterial)
+  const sky = createSky(uniforms, skyAtlas)
   const effects = createLightEffects(uniforms)
   const water = createWater(uniforms, reflection)
   const mountains = createMountains(uniforms)
@@ -200,6 +274,7 @@ export function createScene(canvas, props) {
     mesh.layers.enable(2)
   }
 
+  let disposed = false
   let pointerX = 0, pointerY = 0
   let width, height, profile
   let mirrorYaw = 0, mirrorPitch = 0, nextMirror = 0
@@ -228,6 +303,11 @@ export function createScene(canvas, props) {
     nextMirror = 0
   }
   canvas.addEventListener('webglcontextrestored', restore)
+  renderer.onDeviceLost = (info) => {
+    if (disposed || info?.reason === 'destroyed') return
+    console.warn('Lighthouse GPU device lost:', info?.message || info?.reason)
+    onDeviceLost?.(info)
+  }
 
   function render(dt, still) {
     if (profile !== budget.profile) applyBudget()
@@ -265,9 +345,10 @@ export function createScene(canvas, props) {
   }
 
   function dispose() {
-    sky.material.uniforms.skyAtlas.value.dispose()
-    shore.material.uniforms.surfaceAtlas.value.dispose()
-    uniforms.pierVisibility.value.dispose()
+    disposed = true
+    skyAtlas.dispose()
+    surfaceAtlas.dispose()
+    pierVisibility.dispose()
     coastMap.dispose()
     for (const mesh of scene.children) {
       mesh.geometry.dispose()
@@ -278,5 +359,6 @@ export function createScene(canvas, props) {
     reflection.dispose()
     renderer.dispose()
   }
+
   return { resize, render, budget, dispose }
 }

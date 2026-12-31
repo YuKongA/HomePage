@@ -1,4 +1,8 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
+import {
+  Fn, abs, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp, float,
+  max, positionLocal, select, smoothstep, texture, uniform, vec2, vec4,
+} from 'three/tsl'
 import { referenceRay } from './view.js'
 
 // Positions are art-directed in the calibrated opening frame. All passes sample
@@ -30,7 +34,7 @@ const sunTrack = [
   { h: 19.6, v: duskSet },
 ]
 
-const smoothstep = (a, b, x) => {
+const smoothstepCPU = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
 }
@@ -72,14 +76,14 @@ const scalars = ['day', 'night', 'dawn', 'sunVis', 'moonVis', 'sunRadius']
 
 export function createAtmosphere(initial) {
   const uniforms = {
-    sun: { value: new THREE.Vector3() },
-    sunPos: { value: new THREE.Vector3() },
-    moonPos: { value: new THREE.Vector3() },
-    keyColor: { value: new THREE.Color() },
-    mist: { value: new THREE.Color() },
-    moonRadius: { value: presets.night.radius },
+    sun: uniform(new THREE.Vector3()),
+    sunPos: uniform(new THREE.Vector3()),
+    moonPos: uniform(new THREE.Vector3()),
+    keyColor: uniform(new THREE.Color()),
+    mist: uniform(new THREE.Color()),
+    moonRadius: uniform(presets.night.radius),
   }
-  for (const name of scalars) uniforms[name] = { value: 0 }
+  for (const name of scalars) uniforms[name] = uniform(0)
   const target = {
     sun: new THREE.Vector3(), sunPos: new THREE.Vector3(), moonPos: new THREE.Vector3(),
     keyColor: new THREE.Color(), mist: new THREE.Color(),
@@ -90,19 +94,19 @@ export function createAtmosphere(initial) {
     sampledHour = hour
     const h = hour >= 0 && hour < 24 ? hour : ((hour % 24) + 24) % 24
     const nh = h >= 12 ? h - 24 : h
-    const day = smoothstep(6.25, 8.5, h) * (1 - smoothstep(16.25, 18.25, h))
-    const night = 1 - smoothstep(4.5, 6.25, h) + smoothstep(18.75, 20.5, h)
+    const day = smoothstepCPU(6.25, 8.5, h) * (1 - smoothstepCPU(16.25, 18.25, h))
+    const night = 1 - smoothstepCPU(4.5, 6.25, h) + smoothstepCPU(18.75, 20.5, h)
     const twilight = h < 12 ? presets.dawn : presets.dusk
     target.day = day
     target.night = night
     target.dawn = h < 12 ? 1 - day - night : 0
-    target.sunVis = smoothstep(5.3, 6, h) * (1 - smoothstep(18.75, 19.45, h))
-    target.moonVis = smoothstep(-5, -3.7, nh) * (1 - smoothstep(4.5, 5.7, nh))
+    target.sunVis = smoothstepCPU(5.3, 6, h) * (1 - smoothstepCPU(18.75, 19.45, h))
+    target.moonVis = smoothstepCPU(-5, -3.7, nh) * (1 - smoothstepCPU(4.5, 5.7, nh))
     target.sunRadius = twilight.radius + (presets.day.radius - twilight.radius) * day
     sampleSunPos(h, target.sunPos)
     sampleMoonPos(nh, target.moonPos)
     // Only terrain lighting shares a direction. The sky and bay use both bodies.
-    target.sun.copy(target.sunPos).lerp(target.moonPos, smoothstep(.35, .7, night)).normalize()
+    target.sun.copy(target.sunPos).lerp(target.moonPos, smoothstepCPU(.35, .7, night)).normalize()
     target.keyColor.copy(twilight.key).lerp(presets.day.key, day).lerp(presets.night.key, night)
     target.mist.copy(twilight.fog).lerp(presets.day.fog, day).lerp(presets.night.fog, night)
     settled = false
@@ -131,33 +135,56 @@ export function createAtmosphere(initial) {
   return { uniforms, update }
 }
 
+// Map NDC to TSL's WebGPU texture convention (v=0 at top, z in [0, 1]).
+// TextureNode flips Y automatically when running under the WebGL2 fallback.
+const shadowBiasWebGPU = new THREE.Matrix4().set(
+  0.5, 0, 0, 0.5,
+  0, -0.5, 0, 0.5,
+  0, 0, 1, 0,
+  0, 0, 0, 1,
+)
+const shadowBiasWebGL = new THREE.Matrix4().set(
+  0.5, 0, 0, 0.5,
+  0, -0.5, 0, 0.5,
+  0, 0, 0.5, 0.5,
+  0, 0, 0, 1,
+)
+
 // The coast is static. Rebuild its light-space depth only when the sky changes,
 // never for camera motion, water ripples, brightness or reflections.
 export function createShadows() {
   const resolution = 1536
-  const target = new THREE.WebGLRenderTarget(resolution, resolution, {
-    depthTexture: new THREE.DepthTexture(resolution, resolution, THREE.UnsignedIntType),
-    format: THREE.RedFormat,
-  })
+  const depthTexture = new THREE.DepthTexture(resolution, resolution, THREE.UnsignedIntType)
   // Filter visibility, not depth, so sub-texel motion changes edge coverage.
-  target.depthTexture.compareFunction = THREE.LessEqualCompare
-  target.depthTexture.minFilter = target.depthTexture.magFilter = THREE.LinearFilter
+  depthTexture.compareFunction = THREE.LessEqualCompare
+  depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter
+  const target = new THREE.RenderTarget(resolution, resolution, {
+    depthTexture,
+    count: 0,
+  })
   const light = new THREE.OrthographicCamera(-24, 24, 13, -13, 1, 85)
   light.layers.set(2)
   const focus = new THREE.Vector3(-1, 2, -4)
-  const depth = new THREE.ShaderMaterial({
-    colorWrite: false,
-    vertexShader: `
-      attribute vec3 center, size;
-      attribute float kind;
-      void main() {
-        if (kind >= 10.) { gl_Position = vec4(2.,2.,2.,1.); return; }
-        gl_Position = projectionMatrix * viewMatrix * vec4(center + position * size, 1.);
-      }`,
-    fragmentShader: 'void main() { gl_FragColor = vec4(0.); }',
-  })
+
+  const depth = new THREE.NodeMaterial()
+  depth.colorWrite = false
+  depth.blending = THREE.NoBlending
+  depth.fog = false
+  const centerKindAttr = attribute('centerKind', 'vec4')
+  const sizeGrainAttr = attribute('sizeGrain', 'vec4')
+  depth.vertexNode = Fn(() => {
+    const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(centerKindAttr.xyz.add(positionLocal.mul(sizeGrainAttr.xyz)), 1.0))
+    return select(centerKindAttr.w.greaterThanEqual(10.0), vec4(2.0, 2.0, 2.0, 1.0), clip)
+  })()
+  depth.fragmentNode = vec4(0.0)
+
   const matrix = new THREE.Matrix4()
-  const uniforms = { shadowDepth: { value: target.depthTexture }, lightMatrix: { value: matrix } }
+  const projScreen = new THREE.Matrix4()
+  const uniforms = {
+    shadowDepth: depthTexture,
+    lightMatrix: uniform(matrix),
+    shadowTexel: uniform(new THREE.Vector2(1 / resolution, 1 / resolution)),
+  }
   const renderedDirection = new THREE.Vector3()
   function render(renderer, scene, direction) {
     // Even a small angular step moves a long shadow by several pixels.
@@ -168,7 +195,9 @@ export function createShadows() {
     renderer.setRenderTarget(target)
     renderer.render(scene, light)
     scene.overrideMaterial = null
-    matrix.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
+    projScreen.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
+    const bias = light.coordinateSystem === THREE.WebGPUCoordinateSystem ? shadowBiasWebGPU : shadowBiasWebGL
+    matrix.multiplyMatrices(bias, projScreen)
     renderedDirection.copy(direction)
   }
   return {
@@ -176,6 +205,7 @@ export function createShadows() {
     resize(size) {
       if (target.width === size) return
       target.setSize(size, size)
+      uniforms.shadowTexel.value.set(1 / size, 1 / size)
       renderedDirection.set(0, 0, 0)
     },
     invalidate() { renderedDirection.set(0, 0, 0) },
@@ -183,20 +213,19 @@ export function createShadows() {
   }
 }
 
-export const shadowGLSL = `
-  uniform highp sampler2DShadow shadowDepth;
-  uniform mat4 lightMatrix;
-  float shadowAt(vec3 position, vec3 normal) {
-    vec3 q = (lightMatrix * vec4(position + normal*.026, 1.)).xyz * .5 + .5;
-    vec2 edge = abs(q.xy - .5);
-    float fade = 1. - smoothstep(.45,.49,max(edge.x,edge.y));
-    if (fade <= 0. || q.z <= 0. || q.z >= 1.) return 0.;
-    vec2 texel = 1. / vec2(textureSize(shadowDepth, 0));
-    float visibility = 0.;
-    for (int i=0; i<4; ++i) {
-      vec2 delta = vec2(i%2, i/2) * 1.3 - .65;
-      visibility += texture(shadowDepth,vec3(q.xy+delta*texel, q.z-.00052));
-    }
-    return (1.-visibility*.25)*fade;
-  }
-`
+export function createShadowAt(shadowDepth, lightMatrix, shadowTexel) {
+  return Fn(([pos, normal]) => {
+    const q = lightMatrix.mul(vec4(pos.add(normal.mul(0.026)), 1.0)).xyz
+    const edge = abs(q.xy.sub(0.5))
+    const fade = float(1.0).sub(smoothstep(0.45, 0.49, max(edge.x, edge.y)))
+    const inRange = fade.greaterThan(0.0).and(q.z.greaterThan(0.0)).and(q.z.lessThan(1.0))
+    const compareZ = clamp(q.z.sub(0.00052), 0.0, 1.0)
+    // Sample in uniform control flow for WGSL uniformity, then mask out-of-frustum pixels.
+    const s0 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.65, -0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    const s1 = texture(shadowDepth, clamp(q.xy.add(vec2(0.65, -0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    const s2 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.65, 0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    const s3 = texture(shadowDepth, clamp(q.xy.add(vec2(0.65, 0.65).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+    const visibility = s0.add(s1).add(s2).add(s3).mul(0.25)
+    return select(inRange, float(1.0).sub(visibility).mul(fade), float(0.0))
+  })
+}

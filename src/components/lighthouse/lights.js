@@ -1,20 +1,25 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
+import {
+  Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
+  cos, cross, dot, exp, float, instanceIndex, inverseSqrt, length, max, min, mix,
+  normalize, positionLocal, select, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4,
+} from 'three/tsl'
 import { deck, emitter, lampOffset, lantern, pierLamp, signal } from './landscape.js'
 import { cornerRatio, gallery, paneAngle, windows } from './tower.js'
-import { pierShadowGLSL } from './pierShadows.js'
+import { createPierVisibilitySamplers } from './pierShadows.js'
 
 export function createLights(level) {
   const uniforms = {
-    lantern: { value: lantern },
-    pierLamp: { value: pierLamp },
-    lampOffset: { value: lampOffset },
-    lowerPane: { value: windows[0] },
-    upperPane: { value: windows[1] },
-    light: { value: level },
-    guide: { value: 0 },
-    indoor: { value: 0 },
-    marker: { value: 0 },
-    bearing: { value: new THREE.Vector2() },
+    lantern: uniform(lantern),
+    pierLamp: uniform(pierLamp),
+    lampOffset: uniform(lampOffset),
+    lowerPane: uniform(windows[0]),
+    upperPane: uniform(windows[1]),
+    light: uniform(level),
+    guide: uniform(0),
+    indoor: uniform(0),
+    marker: uniform(0),
+    bearing: uniform(new THREE.Vector2()),
   }
   function update(target, blend, day, night, time) {
     const { light, guide, indoor, marker, bearing } = uniforms
@@ -35,153 +40,157 @@ export function createLights(level) {
   return { uniforms, update }
 }
 
-export const lampColors = `
-  const vec3 amber = vec3(1.,.57,.205);
-  const vec3 warmWhite = vec3(1.,.885,.61);
-  const vec3 roomGold = vec3(1.,.485,.165);
-  const vec3 signalGold = vec3(1.,.39,.105);
-`
+export const lampColors = {
+  amber: vec3(1.0, 0.57, 0.205),
+  warmWhite: vec3(1.0, 0.885, 0.61),
+  roomGold: vec3(1.0, 0.485, 0.165),
+  signalGold: vec3(1.0, 0.39, 0.105),
+}
 
 // Fold the eight identical sectors into one. The ray from the lens passes
 // the post when the offset at that radius is less than half its width.
-const frameGLSL = `
-  float frameShadow(vec2 direction, float radius, float width, float penumbra) {
-    vec2 p = abs(direction);
-    float across = min(p.x,p.y) / max(.001,max(p.x,p.y));
-    float gap = abs(across-${cornerRatio}) * radius;
-    return 1.-smoothstep(width*.35,width*.65+penumbra,gap);
-  }
-  float mullion(vec2 direction, float penumbra) {
-    const vec2 axis = vec2(${Math.cos(paneAngle)},${Math.sin(paneAngle)});
-    vec2 local = vec2(dot(direction,axis),dot(direction,vec2(-axis.y,axis.x)));
-    return frameShadow(local,${gallery.panes},${gallery.post},penumbra);
-  }
-`
+const frameShadow = Fn(([direction, radius, width, penumbra]) => {
+  const p = abs(direction)
+  const across = min(p.x, p.y).div(max(0.001, max(p.x, p.y)))
+  const gap = abs(across.sub(cornerRatio)).mul(radius)
+  return float(1.0).sub(smoothstep(width.mul(0.35), width.mul(0.65).add(penumbra), gap))
+})
 
-// Project the filament through the Fresnel lens, not onto the outer glazing.
-export const localLightGLSL = `
-  ${lampColors}
-  ${frameGLSL}
-  ${pierShadowGLSL}
-  uniform vec3 lantern, pierLamp, lowerPane, upperPane;
-  uniform vec2 bearing;
-  uniform float light, lampOffset, guide, indoor, marker;
-
-  vec3 lighthouseGlass(vec3 base) {
-    vec3 ray = normalize(world-cameraPosition);
-    vec3 offset = lantern-cameraPosition;
-    vec3 closest = offset-ray*dot(offset,ray);
-    vec2 p = vec2(length(closest.xz),closest.y);
-    float r = length(p*vec2(1.,.82));
-    float core = 1.-smoothstep(.075,.19,r);
-    float band = .5+.5*cos(p.y*72.);
-    float forward = smoothstep(.76,1.,dot(normalize(-ray.xz),bearing));
-    vec3 glass = base + vec3(.086,.108,.116)*(.34+.66*band);
-    vec3 lit = amber*(.74+.13*band+.1*forward) + warmWhite*(.12+.08*band);
-    lit = mix(lit,vec3(1.,.97,.78),core)*(1.+.12*night);
-    return mix(glass,lit,light*(1.-day*.34));
-  }
-
-  float pool(vec3 toLamp) {
-    float d2 = dot(toLamp,toLamp);
-    float facing = max(0.,dot(face,toLamp))*inversesqrt(max(.001,d2));
-    // The metal cap shades the sky-facing side. Retain a little bounced
-    // light immediately under the shade and down the post.
-    float hood = smoothstep(-.13,.06,toLamp.y);
-    float falloff = exp(-1.75*d2)/(1.+2.2*dot(toLamp.xz,toLamp.xz));
-    return hood*(.17+.83*facing)*falloff;
-  }
-
-  float galleryLight(vec3 p) {
-    float r = max(abs(p.x),abs(p.z));
-    float facing = max(0.,dot(face,-p))*inversesqrt(max(.001,dot(p,p)));
-    float falloff = exp(-dot(p,p)*.68)*(.35+.65*facing);
-    vec2 radial = p.xz / max(.001,length(p.xz));
-    float sweep = smoothstep(.56,.995,dot(radial,bearing));
-    float spread = max(0.,r-${gallery.panes});
-    float frame = mullion(p.xz,.018+spread*.095)*smoothstep(.72,.78,r);
-    float rail = frameShadow(p.xz,${gallery.rail},${gallery.railPost},.022);
-    float post = rail*smoothstep(1.055,1.088,r)*step(p.y,-.35);
-    float floor = 1.-smoothstep(.0,.035,abs(world.y-${gallery.floor}));
-    // Low spill grazes the gallery beyond the sill; only the direct part
-    // follows the optic. Opaque decking cuts it off over the shaft.
-    float direct = (.34+.8*sweep)*(1.-.89*frame)*(1.-.94*post);
-    float ledge = mix(1.,.49+.51*smoothstep(.76,.87,r),floor);
-    float wall = smoothstep(4.48,5.46,world.y);
-    return falloff*ledge*wall*(.19+direct*wall);
-  }
-
-  float windowSpill(vec3 pane) {
-    vec3 p = world-pane;
-    // The projecting sill catches light on its upper edge and shades the
-    // wall below. The jambs limit sideways leakage from the recessed glass.
-    float sill = smoothstep(-.23,-.144,p.y);
-    float jamb = 1.-.64*smoothstep(.105,.183,abs(p.x));
-    return exp(-dot(p,p)*12.)*sill*jamb*(.18+.35*max(face.y,0.));
-  }
-
-  vec3 localLight(vec3 c) {
-    if (surface == ${emitter.lens}.) return lighthouseGlass(c);
-    if (surface == ${emitter.signal}.) return mix(c,signalGold,marker*.86);
-    vec3 pier = pierLamp-world;
-    if (surface == ${emitter.guide}.) {
-      float wick = 1.-smoothstep(.026,.08,abs(pier.y));
-      return mix(c+vec3(.08,.07,.05),mix(amber,warmWhite,wick),min(guide,1.));
-    }
-    if (surface == ${emitter.lower}. || surface == ${emitter.upper}.) {
-      bool lower = surface == ${emitter.lower}.;
-      vec2 d = world.xy-(lower ? lowerPane.xy : upperPane.xy);
-      float center = 1.-smoothstep(.02,.16,length(d));
-      return mix(c,mix(roomGold,warmWhite,center*.56),indoor*(lower ? 1. : .82));
-    }
-    if (guide > 0. && abs(pier.z) < 2. && abs(pier.x) < 2.) {
-      vec3 dx = vec3(lampOffset,0.,0.);
-      vec2 pools = vec2(pool(pier-dx),pool(pier+dx));
-      vec2 post = vec2(abs(pier.x)-lampOffset,pier.z);
-      if (abs(world.y-${deck}) < .003 && face.y > .5) {
-        vec2 visibility = deckLights(-pier.xz);
-        float base = smoothstep(.084,.153,max(abs(post.x),abs(post.y)));
-        c *= 1.-.21*min(guide,1.)*(1.-base);
-        pools *= (.07+.93*visibility)*base;
-      }
-      float underHood = exp(-39.*(dot(post,post)+pier.y*pier.y));
-      float spill = smoothstep(.38,.67,world.y);
-      if (world.y < .38 && abs(pier.x) > .73) {
-        pools *= waterLights(-pier.xz);
-        spill = .45;
-      }
-      c += amber*guide*(1.08*(pools.x+pools.y)+.24*underHood)*spill;
-    }
-    vec3 d = lantern-world;
-    if (abs(d.x) > 1.7 || abs(d.z) > 1.7 || world.y < 2.8) return c;
-    if (indoor > 0. && world.z > .62 && world.y < 4.92) {
-      c += roomGold*indoor*(windowSpill(lowerPane)+.82*windowSpill(upperPane));
-    }
-    if (light > 0. && world.y > 4.48) {
-      c += amber*light*(1.-.89*day+.34*night)*galleryLight(-d);
-    }
-    return c;
-  }
-`
+const mullionAxis = vec2(Math.cos(paneAngle), Math.sin(paneAngle))
+const mullion = Fn(([direction, penumbra]) => {
+  const local = vec2(dot(direction, mullionAxis), dot(direction, vec2(mullionAxis.y.negate(), mullionAxis.x)))
+  return frameShadow(local, float(gallery.panes), float(gallery.post), penumbra)
+})
 
 // The beam axis rotates in world XZ. Its perpendicular cross-section faces
 // the eye so the cone never flips or disappears when crossing a side view.
-export const beamGLSL = `
-  ${frameGLSL}
-  uniform vec3 lantern;
-  uniform vec2 bearing;
-  vec3 beamAxis() { return vec3(bearing.x,0.,bearing.y); }
-  vec3 beamWidth() { return normalize(cross(cameraPosition-lantern,beamAxis())); }
-  float beamAt(vec2 p) {
-    float radius = .135 + .135*p.x;
-    float d = abs(p.y)/radius;
-    float cone = .73*(1.-smoothstep(.37,1.,d)) + .27*exp(-d*d*5.);
-    float alignment = abs(dot(normalize(cameraPosition-lantern),beamAxis()));
-    float side = 1.-.8*smoothstep(.78,.995,alignment);
-    float frame = 1.-.56*mullion(bearing,.075)*smoothstep(.68,.81,p.x);
-    return side*frame*cone*smoothstep(.22,.84,p.x)*(1.-smoothstep(1.2,9.6,p.x));
-  }
-`
+export function createBeamHelpers(uniforms) {
+  const { lantern: uLantern, bearing } = uniforms
+  const beamAxis = () => vec3(bearing.x, 0.0, bearing.y)
+  const beamWidth = () => normalize(cross(cameraPosition.sub(uLantern), beamAxis()))
+  const beamAt = Fn(([p]) => {
+    const radius = float(0.135).add(p.x.mul(0.135))
+    const d = abs(p.y).div(radius)
+    const cone = float(0.73).mul(float(1.0).sub(smoothstep(0.37, 1.0, d))).add(float(0.27).mul(exp(d.mul(d).mul(-5.0))))
+    const alignment = abs(dot(normalize(cameraPosition.sub(uLantern)), beamAxis()))
+    const side = float(1.0).sub(float(0.8).mul(smoothstep(0.78, 0.995, alignment)))
+    const frame = float(1.0).sub(float(0.56).mul(mullion(bearing, float(0.075))).mul(smoothstep(0.68, 0.81, p.x)))
+    return side.mul(frame).mul(cone).mul(smoothstep(0.22, 0.84, p.x)).mul(float(1.0).sub(smoothstep(1.2, 9.6, p.x)))
+  })
+  return { beamAxis, beamWidth, beamAt }
+}
+
+// Project the filament through the Fresnel lens, not onto the outer glazing.
+export function createLocalLight(uniforms) {
+  const {
+    lantern: uLantern, pierLamp: uPierLamp, lowerPane, upperPane,
+    bearing, light, lampOffset: uLampOffset, guide, indoor, marker,
+    day, night, pierVisibility,
+  } = uniforms
+  const { amber, warmWhite, roomGold, signalGold } = lampColors
+  const { waterLights, deckLights } = createPierVisibilitySamplers(pierVisibility)
+
+  const lighthouseGlass = Fn(([base, world]) => {
+    const ray = normalize(world.sub(cameraPosition))
+    const offset = uLantern.sub(cameraPosition)
+    const closest = offset.sub(ray.mul(dot(offset, ray)))
+    const p = vec2(length(closest.xz), closest.y)
+    const r = length(p.mul(vec2(1.0, 0.82)))
+    const core = float(1.0).sub(smoothstep(0.075, 0.19, r))
+    const band = float(0.5).add(float(0.5).mul(cos(p.y.mul(72.0))))
+    const forward = smoothstep(0.76, 1.0, dot(normalize(ray.xz.negate()), bearing))
+    const glass = base.add(vec3(0.086, 0.108, 0.116).mul(float(0.34).add(band.mul(0.66))))
+    const litBase = amber.mul(float(0.74).add(band.mul(0.13)).add(forward.mul(0.1))).add(warmWhite.mul(float(0.12).add(band.mul(0.08))))
+    const lit = mix(litBase, vec3(1.0, 0.97, 0.78), core).mul(float(1.0).add(night.mul(0.12)))
+    return mix(glass, lit, light.mul(float(1.0).sub(day.mul(0.34))))
+  })
+
+  const pool = Fn(([toLamp, face]) => {
+    const d2 = dot(toLamp, toLamp)
+    const facing = max(0.0, dot(face, toLamp)).mul(inverseSqrt(max(0.001, d2)))
+    // The metal cap shades the sky-facing side. Retain a little bounced
+    // light immediately under the shade and down the post.
+    const hood = smoothstep(-0.13, 0.06, toLamp.y)
+    const falloff = exp(d2.mul(-1.75)).div(float(1.0).add(dot(toLamp.xz, toLamp.xz).mul(2.2)))
+    return hood.mul(float(0.17).add(facing.mul(0.83))).mul(falloff)
+  })
+
+  const galleryLight = Fn(([p, world, face]) => {
+    const r = max(abs(p.x), abs(p.z))
+    const facing = max(0.0, dot(face, p.negate())).mul(inverseSqrt(max(0.001, dot(p, p))))
+    const falloff = exp(dot(p, p).mul(-0.68)).mul(float(0.35).add(facing.mul(0.65)))
+    const radial = p.xz.div(max(0.001, length(p.xz)))
+    const sweep = smoothstep(0.56, 0.995, dot(radial, bearing))
+    const spread = max(0.0, r.sub(gallery.panes))
+    const frame = mullion(p.xz, float(0.018).add(spread.mul(0.095))).mul(smoothstep(0.72, 0.78, r))
+    const rail = frameShadow(p.xz, float(gallery.rail), float(gallery.railPost), float(0.022))
+    const post = rail.mul(smoothstep(1.055, 1.088, r)).mul(step(p.y, -0.35))
+    const floor = float(1.0).sub(smoothstep(0.0, 0.035, abs(world.y.sub(gallery.floor))))
+    // Low spill grazes the gallery beyond the sill; only the direct part
+    // follows the optic. Opaque decking cuts it off over the shaft.
+    const direct = float(0.34).add(sweep.mul(0.8)).mul(float(1.0).sub(frame.mul(0.89))).mul(float(1.0).sub(post.mul(0.94)))
+    const ledge = mix(float(1.0), float(0.49).add(smoothstep(0.76, 0.87, r).mul(0.51)), floor)
+    const wall = smoothstep(4.48, 5.46, world.y)
+    return falloff.mul(ledge).mul(wall).mul(float(0.19).add(direct.mul(wall)))
+  })
+
+  const windowSpill = Fn(([pane, world, face]) => {
+    const p = world.sub(pane)
+    // The projecting sill catches light on its upper edge and shades the
+    // wall below. The jambs limit sideways leakage from the recessed glass.
+    const sill = smoothstep(-0.23, -0.144, p.y)
+    const jamb = float(1.0).sub(float(0.64).mul(smoothstep(0.105, 0.183, abs(p.x))))
+    return exp(dot(p, p).mul(-12.0)).mul(sill).mul(jamb).mul(float(0.18).add(max(face.y, 0.0).mul(0.35)))
+  })
+
+  return Fn(([cIn, world, face, surface]) => {
+    const c = cIn.toVar()
+    const pier = uPierLamp.sub(world)
+    If(surface.equal(float(emitter.lens)), () => {
+      c.assign(lighthouseGlass(c, world))
+    }).ElseIf(surface.equal(float(emitter.signal)), () => {
+      c.assign(mix(c, signalGold, marker.mul(0.86)))
+    }).ElseIf(surface.equal(float(emitter.guide)), () => {
+      const wick = float(1.0).sub(smoothstep(0.026, 0.08, abs(pier.y)))
+      c.assign(mix(c.add(vec3(0.08, 0.07, 0.05)), mix(amber, warmWhite, wick), min(guide, 1.0)))
+    }).ElseIf(surface.equal(float(emitter.lower)).or(surface.equal(float(emitter.upper))), () => {
+      const isLower = surface.equal(float(emitter.lower))
+      const paneXY = select(isLower, lowerPane.xy, upperPane.xy)
+      const d = world.xy.sub(paneXY)
+      const center = float(1.0).sub(smoothstep(0.02, 0.16, length(d)))
+      c.assign(mix(c, mix(roomGold, warmWhite, center.mul(0.56)), indoor.mul(select(isLower, float(1.0), float(0.82)))))
+    }).Else(() => {
+      If(guide.greaterThan(0.0).and(abs(pier.z).lessThan(2.0)).and(abs(pier.x).lessThan(2.0)), () => {
+        const dx = vec3(uLampOffset, 0.0, 0.0)
+        const pools = vec2(pool(pier.sub(dx), face), pool(pier.add(dx), face)).toVar()
+        const post = vec2(abs(pier.x).sub(uLampOffset), pier.z)
+        If(abs(world.y.sub(deck)).lessThan(0.003).and(face.y.greaterThan(0.5)), () => {
+          const visibility = deckLights(pier.xz.negate())
+          const base = smoothstep(0.084, 0.153, max(abs(post.x), abs(post.y)))
+          c.mulAssign(float(1.0).sub(float(0.21).mul(min(guide, 1.0)).mul(float(1.0).sub(base))))
+          pools.mulAssign(float(0.07).add(visibility.mul(0.93)).mul(base))
+        })
+        const underHood = exp(float(-39.0).mul(dot(post, post).add(pier.y.mul(pier.y))))
+        const spill = smoothstep(0.38, 0.67, world.y).toVar()
+        If(world.y.lessThan(0.38).and(abs(pier.x).greaterThan(0.73)), () => {
+          pools.mulAssign(waterLights(pier.xz.negate()))
+          spill.assign(0.45)
+        })
+        c.addAssign(amber.mul(guide).mul(pools.x.add(pools.y).mul(1.08).add(underHood.mul(0.24))).mul(spill))
+      })
+      const d = uLantern.sub(world)
+      If(abs(d.x).lessThanEqual(1.7).and(abs(d.z).lessThanEqual(1.7)).and(world.y.greaterThanEqual(2.8)), () => {
+        If(indoor.greaterThan(0.0).and(world.z.greaterThan(0.62)).and(world.y.lessThan(4.92)), () => {
+          c.addAssign(roomGold.mul(indoor).mul(windowSpill(lowerPane, world, face).add(windowSpill(upperPane, world, face).mul(0.82))))
+        })
+        If(light.greaterThan(0.0).and(world.y.greaterThan(4.48)), () => {
+          c.addAssign(amber.mul(light).mul(float(1.0).sub(day.mul(0.89)).add(night.mul(0.34))).mul(galleryLight(d.negate(), world, face)))
+        })
+      })
+    })
+    return c
+  })
+}
 
 // Three front-facing glass shells in one batch. Opaque frames, reflectors
 // and filaments use the normal depth buffer in both views.
@@ -191,52 +200,50 @@ export function createGlazing(uniforms) {
   geometry.index = pane.index
   geometry.setAttribute('position', pane.attributes.position)
   geometry.instanceCount = 8 + 2 * 4
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      uniform vec3 lantern, pierLamp;
-      uniform float lampOffset;
-      varying vec3 point, face;
-      flat varying float small;
-      void main() {
-        small = gl_InstanceID < 8 ? 0. : 1.;
-        float angle = float(gl_InstanceID)*.7853981634*(1.+small) + (1.-small)*${paneAngle};
-        float dx = gl_InstanceID < 12 ? -lampOffset : lampOffset;
-        vec3 center = mix(lantern,pierLamp+vec3(dx,0.,0.),small);
-        float radius = mix(${gallery.panes},.088,small);
-        float width = mix(${gallery.panes * cornerRatio * 2},.176,small);
-        point = position;
-        face = vec3(sin(angle),0.,cos(angle));
-        vec3 tangent = vec3(face.z,0.,-face.x);
-        vec3 world = center + face*radius + tangent*point.x*width;
-        world.y += point.y*mix(.95,.152,small);
-        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
-      }`,
-    fragmentShader: `
-      ${lampColors}
-      varying vec3 point, face;
-      flat varying float small;
-      uniform float light, guide, day, night;
-      uniform vec2 bearing;
-      void main() {
-        float side = abs(face.x);
-        float edge = smoothstep(.32,.49,abs(point.y));
-        vec3 pane = mix(vec3(.36,.52,.66),vec3(.16,.24,.4),night);
-        pane += vec3(.11,.12,.13)*side;
-        if (small > .5) {
-          float scatter = guide*(1.-.32*side-.29*edge);
-          pane = mix(pane,amber,min(scatter,1.));
-          gl_FragColor = vec4(pane,min(.24+.14*side+.26*scatter,1.));
-        } else {
-          float angle = max(dot(face.xz,bearing),0.);
-          float hot = light*(1.-.66*day+.18*night)*(.35+.65*angle);
-          pane = mix(pane,vec3(1.,.62,.21),min(hot,1.));
-          gl_FragColor = vec4(pane,.14+.08*side+.09*edge+.19*hot);
-        }
-      }`,
-  })
+
+  const { lantern: uLantern, pierLamp: uPierLamp, lampOffset: uLampOffset, light, guide, day, night, bearing } = uniforms
+  const { amber } = lampColors
+
+  const smallExpr = select(instanceIndex.lessThan(8), float(0.0), float(1.0))
+  const angleExpr = float(instanceIndex).mul(0.7853981634).mul(float(1.0).add(smallExpr)).add(float(1.0).sub(smallExpr).mul(paneAngle))
+  const faceExpr = vec3(sin(angleExpr), 0.0, cos(angleExpr))
+
+  const vPoint = varying(positionLocal, 'vGlassPoint')
+  const vFace = varying(faceExpr, 'vGlassFace')
+  const vSmall = varying(smallExpr, 'vGlassSmall').setInterpolation('flat')
+
+  const material = new THREE.NodeMaterial()
+  material.transparent = true
+  material.depthWrite = false
+  material.fog = false
+  material.vertexNode = Fn(() => {
+    const dx = select(instanceIndex.lessThan(12), uLampOffset.negate(), uLampOffset)
+    const center = mix(uLantern, uPierLamp.add(vec3(dx, 0.0, 0.0)), smallExpr)
+    const radius = mix(float(gallery.panes), float(0.088), smallExpr)
+    const width = mix(float(gallery.panes * cornerRatio * 2), float(0.176), smallExpr)
+    const tangent = vec3(faceExpr.z, 0.0, faceExpr.x.negate())
+    const world = center.add(faceExpr.mul(radius)).add(tangent.mul(positionLocal.x).mul(width)).toVar()
+    world.y.addAssign(positionLocal.y.mul(mix(float(0.95), float(0.152), smallExpr)))
+    return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(world, 1.0))
+  })()
+  material.fragmentNode = Fn(() => {
+    const side = abs(vFace.x)
+    const edge = smoothstep(0.32, 0.49, abs(vPoint.y))
+    const paneColor = mix(vec3(0.36, 0.52, 0.66), vec3(0.16, 0.24, 0.4), night).add(vec3(0.11, 0.12, 0.13).mul(side)).toVar()
+    const out = vec4(0.0).toVar()
+    If(vSmall.greaterThan(0.5), () => {
+      const scatter = guide.mul(float(1.0).sub(side.mul(0.32)).sub(edge.mul(0.29)))
+      paneColor.assign(mix(paneColor, amber, min(scatter, 1.0)))
+      out.assign(vec4(paneColor, min(float(0.24).add(side.mul(0.14)).add(scatter.mul(0.26)), 1.0)))
+    }).Else(() => {
+      const angle = max(dot(vFace.xz, bearing), 0.0)
+      const hot = light.mul(float(1.0).sub(day.mul(0.66)).add(night.mul(0.18))).mul(float(0.35).add(angle.mul(0.65)))
+      paneColor.assign(mix(paneColor, vec3(1.0, 0.62, 0.21), min(hot, 1.0)))
+      out.assign(vec4(paneColor, float(0.14).add(side.mul(0.08)).add(edge.mul(0.09)).add(hot.mul(0.19))))
+    })
+    return out
+  })()
+
   const glass = new THREE.Mesh(geometry, material)
   glass.frustumCulled = false
   glass.layers.enable(1)
@@ -264,56 +271,61 @@ export function createLightEffects(uniforms) {
   geometry.setAttribute('anchor', new THREE.InstancedBufferAttribute(anchors, 3))
   geometry.setAttribute('effect', new THREE.InstancedBufferAttribute(effectsData, 3))
   geometry.instanceCount = anchors.length / 3
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `
-      attribute vec3 anchor, effect;
-      ${beamGLSL}
-      varying vec2 delta;
-      flat varying float source;
-      void main() {
-        source = effect.z;
-        if (source == 0.) {
-          delta = vec2((position.x+1.)*4.8, position.y*1.9);
-          vec3 point = anchor + beamAxis()*delta.x + beamWidth()*delta.y;
-          gl_Position = projectionMatrix * viewMatrix * vec4(point,1.);
-        } else {
-          delta = position.xy;
-          vec4 center = viewMatrix * vec4(anchor,1.);
-          center.xy += delta*effect.x;
-          // Bias only to the glass, not past the rails or foreground trees.
-          center.xyz *= 1.+effect.y/center.z;
-          gl_Position = projectionMatrix * center;
-        }
-      }`,
-    fragmentShader: `
-      ${lampColors}
-      ${beamGLSL}
-      uniform float light, day, night, guide, indoor, marker;
-      varying vec2 delta;
-      flat varying float source;
-      void main() {
-        vec3 color;
-        if (source == 0.) {
-          color = mix(warmWhite,vec3(1.,.81,.54),night)*.235*beamAt(delta);
-        } else {
-          float d2 = dot(delta,delta);
-          float glow = (.58*exp(-d2*5.)+.42*exp(-d2*26.))*(1.-smoothstep(.6,1.,d2));
-          if (source == 1.) {
-            float pass = smoothstep(.88,1.,dot(normalize(cameraPosition.xz-lantern.xz),bearing));
-            color = mix(amber,warmWhite,exp(-d2*23.))*(.51+.16*pass)*glow;
-          }
-          else if (source == 2.) color = amber*.42*guide*glow;
-          else if (source == 5.) color = signalGold*.27*marker*glow;
-          else color = roomGold*(source == 3. ? .17 : .14)*indoor*glow;
-        }
-        if (source <= 1.) color *= light*(.48+.52*light)*(1.-.92*day+.42*night);
-        gl_FragColor = vec4(color,1.);
-      }`,
-  })
+
+  const { lantern: uLantern, light, day, night, guide, indoor, marker, bearing } = uniforms
+  const { amber, warmWhite, roomGold, signalGold } = lampColors
+  const { beamAxis, beamWidth, beamAt } = createBeamHelpers(uniforms)
+
+  const anchorAttr = attribute('anchor', 'vec3')
+  const effectAttr = attribute('effect', 'vec3')
+  const isBeam = effectAttr.z.equal(0.0)
+  const deltaExpr = select(isBeam, vec2(positionLocal.x.add(1.0).mul(4.8), positionLocal.y.mul(1.9)), positionLocal.xy)
+  const vDelta = varying(deltaExpr, 'vEffectDelta')
+  const vSource = varying(effectAttr.z, 'vEffectSource').setInterpolation('flat')
+
+  const material = new THREE.NodeMaterial()
+  material.transparent = true
+  material.depthWrite = false
+  material.blending = THREE.AdditiveBlending
+  material.fog = false
+  material.vertexNode = Fn(() => {
+    const out = vec4(0.0).toVar()
+    If(isBeam, () => {
+      const point = anchorAttr.add(beamAxis().mul(deltaExpr.x)).add(beamWidth().mul(deltaExpr.y))
+      out.assign(cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(point, 1.0)))
+    }).Else(() => {
+      const center = cameraViewMatrix.mul(vec4(anchorAttr, 1.0)).toVar()
+      center.xy.addAssign(deltaExpr.mul(effectAttr.x))
+      // Bias only to the glass, not past the rails or foreground trees.
+      center.xyz.mulAssign(float(1.0).add(effectAttr.y.div(center.z)))
+      out.assign(cameraProjectionMatrix.mul(center))
+    })
+    return out
+  })()
+  material.fragmentNode = Fn(() => {
+    const color = vec3(0.0).toVar()
+    If(vSource.equal(0.0), () => {
+      color.assign(mix(warmWhite, vec3(1.0, 0.81, 0.54), night).mul(0.235).mul(beamAt(vDelta)))
+    }).Else(() => {
+      const d2 = dot(vDelta, vDelta)
+      const glow = float(0.58).mul(exp(d2.mul(-5.0))).add(float(0.42).mul(exp(d2.mul(-26.0)))).mul(float(1.0).sub(smoothstep(0.6, 1.0, d2)))
+      If(vSource.equal(1.0), () => {
+        const pass = smoothstep(0.88, 1.0, dot(normalize(cameraPosition.xz.sub(uLantern.xz)), bearing))
+        color.assign(mix(amber, warmWhite, exp(d2.mul(-23.0))).mul(float(0.51).add(pass.mul(0.16))).mul(glow))
+      }).ElseIf(vSource.equal(2.0), () => {
+        color.assign(amber.mul(0.42).mul(guide).mul(glow))
+      }).ElseIf(vSource.equal(5.0), () => {
+        color.assign(signalGold.mul(0.27).mul(marker).mul(glow))
+      }).Else(() => {
+        color.assign(roomGold.mul(select(vSource.equal(3.0), float(0.17), float(0.14))).mul(indoor).mul(glow))
+      })
+    })
+    If(vSource.lessThanEqual(1.0), () => {
+      color.mulAssign(light.mul(float(0.48).add(light.mul(0.52))).mul(float(1.0).sub(day.mul(0.92)).add(night.mul(0.42))))
+    })
+    return vec4(color, 1.0)
+  })()
+
   const effects = new THREE.Mesh(geometry, material)
   effects.frustumCulled = false
   effects.renderOrder = 1

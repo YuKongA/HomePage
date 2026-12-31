@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
 
 // Layer indices double as per-instance ids. Unpainted layers (tower, metal,
 // glass and lamps) use a sentinel and never sample the texture array.
@@ -6,14 +6,14 @@ export const grain = {
   timber: 0, step: 1, soil: 2, grass: 3, moss: 4, granite: 5, wet: 6,
   bark: 7, birch: 8, rings: 9, needles: 10, leaves: 11,
 }
+export const grainLayers = Object.keys(grain).length
 export const plain = 255
 const size = 32
 
 export function createSurfaceAtlas(random) {
-  const layers = Object.keys(grain).length
-  const data = new Uint8Array(size * size * layers).fill(128)
+  const data = new Uint8Array(size * size * grainLayers).fill(128)
   const pick = n => Math.floor(random() * n)
-  for (let layer = 0; layer < layers; layer++) {
+  for (let layer = 0; layer < grainLayers; layer++) {
     const start = layer * size * size
     // Signed luminance only. Bake contrast here instead of branching per pixel.
     function dot(x, y, tone) {
@@ -94,7 +94,7 @@ export function createSurfaceAtlas(random) {
       }
     }
   }
-  const atlas = new THREE.DataArrayTexture(data, size, size, layers)
+  const atlas = new THREE.DataArrayTexture(data, size, size, grainLayers)
   atlas.format = THREE.RedFormat
   atlas.wrapS = atlas.wrapT = THREE.RepeatWrapping
   atlas.magFilter = THREE.NearestFilter

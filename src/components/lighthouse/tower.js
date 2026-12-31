@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
 import { plain } from './surfaceAtlas.js'
 
 export const towerX = -6.7
@@ -18,7 +18,7 @@ export const windows = [3.56, 4.3].map(y => new THREE.Vector3(towerX, y, wallRad
 // A static batch of flat-sided drums and hollow rings. Use the coast's
 // centre/size convention so the depth pass uses the very same vertices.
 export function createTower(material) {
-  const positions = [], normals = [], centers = [], sizes = [], paint = [], indices = []
+  const positions = [], normals = [], centerKinds = [], sizeGrains = [], paletteBytes = [], indices = []
   const ring = [[-cornerRatio, 1], [cornerRatio, 1], [1, cornerRatio], [1, -cornerRatio],
     [cornerRatio, -1], [-cornerRatio, -1], [-1, -cornerRatio], [-1, cornerRatio]]
 
@@ -38,12 +38,13 @@ export function createTower(material) {
       for (const p of triangle ? [a, b, c] : [a, b, c, d]) {
         positions.push(...p)
         normals.push(nx / length, ny / length, nz / length)
-        centers.push(towerX, (y0 + y1) / 2, 0)
-        sizes.push(1, h, 1)
+        centerKinds.push(towerX, (y0 + y1) / 2, 0, 0)
+        sizeGrains.push(1, h, 1, plain)
         for (let shift = 16; shift >= 0; shift -= 8) {
           const front = (palette[0] >> shift) & 255, side = (palette[1] >> shift) & 255
-          paint.push(cap && ny > 0 ? (palette[2] >> shift) & 255 : front + (side - front) * mix)
+          paletteBytes.push(cap && ny > 0 ? (palette[2] >> shift) & 255 : front + (side - front) * mix)
         }
+        paletteBytes.push(255, 255, 255, 255, 255)
       }
       indices.push(first, first + 1, first + 2)
       if (!triangle) indices.push(first, first + 2, first + 3)
@@ -81,16 +82,15 @@ export function createTower(material) {
   drum(7.27, 7.53, .354, .115, tile)
 
   const geometry = new THREE.BufferGeometry()
-  const count = positions.length / 3
   geometry.setIndex(indices)
-  for (const [name, values] of [['position', positions], ['normal', normals], ['center', centers], ['size', sizes]]) {
-    geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(values), 3))
-  }
-  const color = new THREE.BufferAttribute(new Uint8Array(paint), 3, true)
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(normals), 3))
+  geometry.setAttribute('centerKind', new THREE.BufferAttribute(new Float32Array(centerKinds), 4))
+  geometry.setAttribute('sizeGrain', new THREE.BufferAttribute(new Float32Array(sizeGrains), 4))
+  const paletteBuffer = new THREE.InterleavedBuffer(new Uint8Array(paletteBytes), 8)
+  const color = new THREE.InterleavedBufferAttribute(paletteBuffer, 3, 0, true)
   for (const name of ['front', 'side', 'top']) geometry.setAttribute(name, color)
-  geometry.setAttribute('ambient', new THREE.BufferAttribute(new Uint8Array(count * 4).fill(255), 4, true))
-  geometry.setAttribute('kind', new THREE.BufferAttribute(new Uint8Array(count), 1))
-  geometry.setAttribute('grain', new THREE.BufferAttribute(new Uint8Array(count).fill(plain), 1))
+  geometry.setAttribute('ambient', new THREE.InterleavedBufferAttribute(paletteBuffer, 4, 4, true))
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false
   return mesh

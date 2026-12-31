@@ -1,4 +1,9 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
+import {
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
+  dot, exp, float, max, mix, normalize, positionLocal, select, smoothstep,
+  varying, vec3, vec4,
+} from 'three/tsl'
 import { eyeBounds, ridgePoint } from './view.js'
 
 // Crest control points in the calibrated 1600 × 900 view. The lower, nearer
@@ -144,46 +149,46 @@ export function createMountains(uniforms) {
   }
   const terrain = batch(), mirror = batch()
   ranges.forEach((range, band) => buildRange(range, band, terrain.quad, mirror.quad))
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    vertexShader: `
-      attribute vec3 origin, extent;
-      attribute vec4 slope;
-      uniform vec3 sun;
-      varying vec3 world;
-      flat varying vec3 relief;
-      void main() {
-        vec3 uv = vec3(position.xy, extent.x == 0. ? position.x : position.y);
-        world = origin + extent * uv;
-        vec3 n = normalize(vec3(slope.x,1.,slope.y));
-        float incident = max(0.,dot(n,sun));
-        float ridge = max(0.,-slope.z);
-        float shade = .21*n.x - .37*max(0.,slope.z) + .1*ridge;
-        relief = vec3(incident,shade,slope.w / 3.);
-        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
-      }`,
-    fragmentShader: `
-      varying vec3 world;
-      flat varying vec3 relief;
-      uniform float day, night, dawn;
-      uniform vec3 sun, mist, keyColor;
-      void main() {
-        vec3 ray = world-cameraPosition;
-        float range = relief.z;
-        float dusk = 1.-night-day;
-        float facing = exp(-abs(ray.x/ray.z - sun.x/sun.z)*5.2);
-        float basin = 1.-smoothstep(.2,6.5,world.y);
-        vec3 color = mix(vec3(.78,.465,.56),vec3(.255,.27,.412),range);
-        color += facing * vec3(.225,.115,.079) * (.25+.75*basin);
-        color = mix(color,mix(vec3(.27,.335,.51),vec3(.104,.149,.263),range),night);
-        color = mix(color,mix(vec3(.636,.781,.903),vec3(.263,.44,.61),range),day);
-        color += dawn*mix(vec3(-.14,.085,.15),vec3(.005,.063,.083),range);
-        float contrast = .091+.081*day-.046*night;
-        color += contrast * (relief.y + keyColor * relief.x * .59);
-        vec3 fog = mist + facing*((dusk-dawn)*vec3(.345,.19,.124)+dawn*vec3(.21,.15,.085)+night*vec3(.04,.062,.09));
-        float lowMist = basin*(.18+.25*facing) + .06*(1.-range);
-        gl_FragColor = vec4(mix(color,fog,lowMist),1.);
-      }`,
-  })
+
+  const { day, night, dawn, sun, mist, keyColor } = uniforms
+  const originAttr = attribute('origin', 'vec3')
+  const extentAttr = attribute('extent', 'vec3')
+  const slopeAttr = attribute('slope', 'vec4')
+
+  const uvExpr = vec3(positionLocal.xy, select(extentAttr.x.equal(0.0), positionLocal.x, positionLocal.y))
+  const worldExpr = originAttr.add(extentAttr.mul(uvExpr))
+  const nExpr = normalize(vec3(slopeAttr.x, 1.0, slopeAttr.y))
+  const incidentExpr = max(0.0, dot(nExpr, sun))
+  const ridgeExpr = max(0.0, slopeAttr.z.negate())
+  const shadeExpr = nExpr.x.mul(0.21).sub(max(0.0, slopeAttr.z).mul(0.37)).add(ridgeExpr.mul(0.1))
+
+  const vWorld = varying(worldExpr, 'vMountainWorld')
+  const vRelief = varying(vec3(incidentExpr, shadeExpr, slopeAttr.w.div(3.0)), 'vMountainRelief').setInterpolation('flat')
+
+  const material = new THREE.NodeMaterial()
+  material.fog = false
+  material.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(worldExpr, 1.0))
+  material.fragmentNode = Fn(() => {
+    const ray = vWorld.sub(cameraPosition)
+    const range = vRelief.z
+    const dusk = float(1.0).sub(night).sub(day)
+    const facing = exp(abs(ray.x.div(ray.z).sub(sun.x.div(sun.z))).mul(-5.2))
+    const basin = float(1.0).sub(smoothstep(0.2, 6.5, vWorld.y))
+    let color = mix(vec3(0.78, 0.465, 0.56), vec3(0.255, 0.27, 0.412), range)
+    color = color.add(facing.mul(vec3(0.225, 0.115, 0.079)).mul(float(0.25).add(basin.mul(0.75))))
+    color = mix(color, mix(vec3(0.27, 0.335, 0.51), vec3(0.104, 0.149, 0.263), range), night)
+    color = mix(color, mix(vec3(0.636, 0.781, 0.903), vec3(0.263, 0.44, 0.61), range), day)
+    color = color.add(dawn.mul(mix(vec3(-0.14, 0.085, 0.15), vec3(0.005, 0.063, 0.083), range)))
+    const contrast = float(0.091).add(day.mul(0.081)).sub(night.mul(0.046))
+    color = color.add(contrast.mul(keyColor.mul(vRelief.x).mul(0.59).add(vRelief.y)))
+    const fog = mist.add(facing.mul(
+      dusk.sub(dawn).mul(vec3(0.345, 0.19, 0.124))
+        .add(dawn.mul(vec3(0.21, 0.15, 0.085)))
+        .add(night.mul(vec3(0.04, 0.062, 0.09))),
+    ))
+    const lowMist = basin.mul(float(0.18).add(facing.mul(0.25))).add(float(1.0).sub(range).mul(0.06))
+    return vec4(mix(color, fog, lowMist), 1.0)
+  })()
+
   return [terrain.mesh(material, 0), mirror.mesh(material, 1)]
 }

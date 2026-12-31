@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
 
 // Opening frame, in pixels. Yaw and downward tilt fit the eaves, gallery,
 // plinth and landing together. All scenery uses the same horizontal grid.

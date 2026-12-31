@@ -1,4 +1,5 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
+import { texture } from 'three/tsl'
 import { deck, lampOffset, pierLamp } from './landscape.js'
 
 // Static receivers need no point-light cubemaps. RG stores the visibility of
@@ -6,18 +7,14 @@ import { deck, lampOffset, pierLamp } from './landscape.js'
 const resolution = 192
 const waterSpan = 12
 const deckSpan = 4.5
-export const pierShadowGLSL = `
-  uniform sampler2D pierVisibility;
-  vec2 waterLights(vec2 offset) {
-    return texture2D(pierVisibility, .5 + offset / ${waterSpan.toFixed(1)}).rg;
-  }
-  vec2 deckLights(vec2 offset) {
-    return texture2D(pierVisibility, .5 + offset / ${deckSpan}).ba;
-  }
-`
+export function createPierVisibilitySamplers(pierVisibility) {
+  const waterLights = (offset) => texture(pierVisibility, offset.div(waterSpan).add(0.5)).level(0).rg
+  const deckLights = (offset) => texture(pierVisibility, offset.div(deckSpan).add(0.5)).level(0).ba
+  return { waterLights, deckLights }
+}
 
 export function createPierVisibility(geometry) {
-  const { center, size, kind } = geometry.attributes
+  const { centerKind, sizeGrain } = geometry.attributes
   const data = new Uint8Array(resolution * resolution * 4).fill(255)
   const pixel = v => Math.max(0, Math.min(resolution, Math.ceil(v + resolution / 2 - .5)))
   for (let channel = 0; channel < 4; channel++) {
@@ -26,12 +23,12 @@ export function createPierVisibility(geometry) {
     const dx = (channel % 2 ? 1 : -1) * lampOffset
     const lightHeight = pierLamp.y - plane
     for (let i = 0; i < geometry.instanceCount; i++) {
-      if (kind.getX(i) >= 10) continue // The moving hull casts its own water contact.
-      const x = center.getX(i) - pierLamp.x, z = center.getZ(i) - pierLamp.z
-      const w = size.getX(i) / 2, d = size.getZ(i) / 2
+      if (centerKind.getW(i) >= 10) continue // The moving hull casts its own water contact.
+      const x = centerKind.getX(i) - pierLamp.x, z = centerKind.getZ(i) - pierLamp.z
+      const w = sizeGrain.getX(i) / 2, d = sizeGrain.getZ(i) / 2
       if (Math.max(Math.abs(x) - w, Math.abs(z) - d) * scale > resolution / 2) continue
-      const bottom = Math.max(plane, center.getY(i) - size.getY(i) / 2)
-      const top = center.getY(i) + size.getY(i) / 2
+      const bottom = Math.max(plane, centerKind.getY(i) - sizeGrain.getY(i) / 2)
+      const top = centerKind.getY(i) + sizeGrain.getY(i) / 2
       // The emitting housing isn't an obstacle. Keep the slender posts,
       // their bases, all other piles and the shore in the mask.
       if (top <= plane + .001 || bottom >= pierLamp.y - .001) continue

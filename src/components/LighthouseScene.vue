@@ -4,22 +4,14 @@
       <div ref="opening" class="bay-opening"></div>
     </div>
     <div ref="surface" class="bay-surface">
-      <canvas ref="canvas" class="lighthouse-canvas" :class="{ ready: painted && !fallback }"></canvas>
-    </div>
-    <div v-if="still && !painted" class="bay-still" :style="stillStyle">
-      <Transition name="bay-change" mode="in-out" @after-enter="finishBlend">
-        <div :key="still.key" class="bay-frame">
-          <img :src="still.base" alt="" />
-          <img v-if="still.lit" :src="still.lit" alt="" :style="{ opacity: brightness / 100 }" />
-        </div>
-      </Transition>
+      <canvas ref="canvas" class="lighthouse-canvas" :class="{ ready: painted }"></canvas>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { frameBay, stillCrop } from './lighthouse/framing.js'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { frameBay } from './lighthouse/framing.js'
 
 const emit = defineEmits(['visibility'])
 
@@ -37,66 +29,19 @@ const viewport = ref(null)
 const opening = ref(null)
 const surface = ref(null)
 const canvas = ref(null)
-const fallback = ref(false)
 const painted = ref(false)
-const still = ref(null)
-let blending = false, queuedStill = null
-
-// Finish the current fade over an opaque frame. Rapid scrubs replace the
-// queued destination instead of stacking partially transparent images.
-function showStill(next) {
-  if (still.value?.key === next.key) return
-  if (blending) {
-    queuedStill = next
-    return
-  }
-  blending = !!still.value
-  still.value = next
-}
-
-function finishBlend() {
-  blending = false
-  if (queuedStill) {
-    showStill(queuedStill)
-    queuedStill = null
-  }
-}
-
-// Keep the previous pair intact until both layers of the new scene are ready.
-watch([fallback, () => props.atmosphere, () => props.lit && props.brightness > 0],
-  async ([active, mode, lit], _, onCleanup) => {
-    queuedStill = null
-    if (!active) {
-      blending = false
-      return
-    }
-    let stale = false
-    onCleanup(() => { stale = true })
-    const base = `./bay/${mode}.webp`
-    const overlay = lit ? `./bay/${mode}-lit.webp` : null
-    const decode = async src => {
-      const img = new Image()
-      img.src = src
-      await img.decode()
-    }
-    try {
-      await Promise.all([decode(base), overlay && decode(overlay)])
-      if (!stale) showStill({ key: overlay || base, base, lit: overlay })
-    } catch (error) {
-      if (!stale) console.warn('Could not load the bay background', error)
-    }
-  })
 
 let scene, motion, resizeObserver, visibilityObserver
+let disposed = false
+let contextLost = false
 let visible = false
 let frame = 0
 let previous = 0
 let width = 0
-const height = ref(0)
+let height = 0
 const framing = { viewportWidth: 0, viewportHeight: 0, safeTop: 0, bleed: 0, clearance: 0 }
 let viewportDirty = false
-const crop = shallowRef(null)
-const stillStyle = computed(() => crop.value && stillCrop(width, height.value, crop.value))
+let crop = null
 let sizePending = false
 
 function draw(now) {
@@ -106,8 +51,8 @@ function draw(now) {
   if (viewportDirty) measure()
   if (motion.matches || scene.budget.due(now, sizePending)) {
     if (sizePending) {
-      canvas.value.style.height = `${height.value}px`
-      scene.resize(width, height.value, crop.value)
+      canvas.value.style.height = `${height}px`
+      scene.resize(width, height, crop)
       sizePending = false
     }
     const dt = previous ? Math.max(0, Math.min((now - previous) / 1000, 0.1)) : 0
@@ -119,7 +64,7 @@ function draw(now) {
 }
 
 function invalidate() {
-  if (!scene || !width || fallback.value || !visible || document.hidden) {
+  if (!scene || !width || contextLost || !visible || document.hidden) {
     cancelAnimationFrame(frame)
     frame = 0
   } else if (!frame) {
@@ -143,23 +88,23 @@ function measure() {
   const room = opening.value.getBoundingClientRect().height
   const reframe = width !== w || framing.viewportWidth !== vw || framing.viewportHeight !== vh ||
     framing.safeTop !== inset || framing.bleed !== sky || framing.clearance !== room
-  if (!reframe && height.value === h) return false
+  if (!reframe && height === h) return false
   width = w
-  height.value = h
+  height = h
   if (reframe) {
     framing.viewportWidth = vw
     framing.viewportHeight = vh
     framing.safeTop = inset
     framing.bleed = sky
     framing.clearance = room
-    crop.value = frameBay(w, framing)
+    crop = frameBay(w, framing)
   }
   sizePending = true
   return true
 }
 
 function resize() {
-  if (!measure() || !scene || !visible || document.hidden || fallback.value) return
+  if (!measure() || !scene || !visible || document.hidden || contextLost) return
   // A transition can finish after this frame's draw. The canvas keeps its
   // last rendered height until the next draw; clip it rather than stretch it.
   const now = document.timeline.currentTime ?? performance.now()
@@ -188,18 +133,26 @@ onMounted(async () => {
   resizeObserver.observe(viewport.value)
   resizeObserver.observe(opening.value)
 
-  const gl = canvas.value.getContext('webgl2', { antialias: true, alpha: false })
-  if (!gl) {
-    fallback.value = true
+  // Avoid fetching the renderer graph on clients with neither WebGPU nor WebGL 2,
+  // without touching the target canvas or creating a throwaway WebGL context.
+  if (!navigator.gpu && !window.WebGL2RenderingContext) return
+  try {
+    const module = await import('./lighthouse/scene.js')
+    if (disposed || !canvas.value) return
+    const created = await module.createScene(canvas.value, props, () => {
+      contextLost = true
+      painted.value = false
+      invalidate()
+    })
+    if (disposed || !canvas.value) {
+      created.dispose()
+      return
+    }
+    scene = created
+  } catch (error) {
+    console.warn('Could not initialize the lighthouse renderer', error)
     return
   }
-  // Don't fetch the renderer or its dependency graph on static-only clients.
-  const module = await import('./lighthouse/scene.js').catch(error => {
-    console.warn('Could not load the lighthouse renderer', error)
-    fallback.value = true
-  })
-  if (!module || !canvas.value) return
-  scene = module.createScene(canvas.value, props)
   canvas.value.addEventListener('webglcontextlost', onContextChange)
   canvas.value.addEventListener('webglcontextrestored', onContextChange)
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -208,15 +161,17 @@ onMounted(async () => {
 })
 
 function onContextChange(event) {
-  fallback.value = event.type === 'webglcontextlost'
+  if (event.type === 'webglcontextlost') event.preventDefault()
+  contextLost = event.type === 'webglcontextlost'
   painted.value = false
   invalidate()
 }
 
 onBeforeUnmount(() => {
+  disposed = true
   cancelAnimationFrame(frame)
-  canvas.value.removeEventListener('webglcontextlost', onContextChange)
-  canvas.value.removeEventListener('webglcontextrestored', onContextChange)
+  canvas.value?.removeEventListener('webglcontextlost', onContextChange)
+  canvas.value?.removeEventListener('webglcontextrestored', onContextChange)
   motion?.removeEventListener('change', invalidate)
   document.removeEventListener('visibilitychange', syncVisibility)
   window.removeEventListener('resize', markViewportDirty)
@@ -260,10 +215,7 @@ onBeforeUnmount(() => {
 }
 
 .bay-surface,
-.lighthouse-canvas,
-.bay-still,
-.bay-frame,
-.bay-still img {
+.lighthouse-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -280,21 +232,5 @@ onBeforeUnmount(() => {
 
 .lighthouse-canvas.ready {
   visibility: visible;
-}
-
-.bay-change-enter-active {
-  transition: opacity 0.32s ease-out;
-}
-
-.bay-change-enter-from {
-  opacity: 0;
-}
-
-.bay-still {
-  mask-image: linear-gradient(transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
-}
-
-.lighthouse-scene:has(.bay-still) {
-  background: linear-gradient(var(--bay-sky) calc(80px + var(--scene-inset)), #152742 calc(80px + var(--scene-inset) + var(--bay-clearance)));
 }
 </style>

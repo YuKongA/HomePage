@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
 import { randomSequence } from './landscape.js'
 import { referenceRay } from './view.js'
 

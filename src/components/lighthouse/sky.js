@@ -1,161 +1,199 @@
-import * as THREE from 'three'
+import * as THREE from 'three/webgpu'
+import {
+  Fn, If, abs, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix,
+  clamp, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, min,
+  mix, mod, normalize, positionLocal, screenCoordinate, sin, smoothstep, step,
+  texture, textureLoad, uniform, varying, vec2, vec3, vec4,
+} from 'three/tsl'
 import { origin } from './view.js'
-import { createSkyAtlas } from './skyAtlas.js'
-import { beamGLSL } from './lights.js'
+import { createBeamHelpers } from './lights.js'
 
-export function createSky(uniforms) {
-  const material = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, skyAtlas: { value: createSkyAtlas() }, eye: { value: origin } },
-    depthWrite: false,
-    vertexShader: `
-      varying vec3 ray;
-      void main() {
-        vec2 slope = (position.xy + projectionMatrix[2].xy) /
-          vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
-        ray = vec3(slope, -1.) * mat3(viewMatrix);
-        gl_Position = vec4(position.xy, 1., 1.);
-      }`,
-    fragmentShader: `
-      uniform sampler2D skyAtlas;
-      uniform float time, day, night, dawn, light, sunVis, moonVis, sunRadius, moonRadius;
-      uniform vec3 sun, sunPos, moonPos, keyColor, eye, mist;
-      varying vec3 ray;
-      ${beamGLSL}
-      float beamMask() {
-        vec3 width = beamWidth();
-        vec3 normal = cross(beamAxis(),width);
-        float denom = dot(ray,normal);
-        if (abs(denom) < .001) return 0.;
-        float t = dot(lantern-cameraPosition,normal)/denom;
-        vec3 delta = cameraPosition + ray*t - lantern;
-        float along = dot(delta,beamAxis());
-        if (t <= 0. || along <= 0. || along >= 9.6) return 0.;
-        return beamAt(vec2(along,dot(delta,width)));
-      }
+export function createSky(uniforms, skyAtlas) {
+  const eye = uniform(origin)
+  const {
+    time, day, night, dawn, light, sunVis, moonVis, sunRadius, moonRadius,
+    sunPos, moonPos, keyColor, mist, lantern,
+  } = uniforms
+  const { beamAxis, beamWidth, beamAt } = createBeamHelpers(uniforms)
 
-      vec4 bank(vec2 p, float layer, float depth, float speed) {
-        // Intersect the viewing ray with a plane beyond the mountains. Wind
-        // wraps in texture space, independently of the camera's own movement.
-        vec3 offset = cameraPosition - eye;
-        vec2 at = p + (offset.xy + offset.z*p) / depth;
-        vec2 cell = at * vec2(84.,148.) + vec2(192. - time*speed,0.);
-        // Keep flat pixel interiors; filter only the boundary of a moving step.
-        vec2 pixel = min(fwidth(cell),vec2(1.));
-        vec2 uv = floor(cell) + .5 + smoothstep(1.-pixel,vec2(1.),fract(cell));
-        uv.y = clamp(uv.y,.5,95.5) + layer*96.;
-        return texture2D(skyAtlas,uv/384.);
-      }
+  const slopeExpr = positionLocal.xy
+    .add(cameraProjectionMatrix.element(2).xy)
+    .div(vec2(cameraProjectionMatrix.element(0).x, cameraProjectionMatrix.element(1).y))
+  // Equivalent to vec3(slope, -1.) * mat3(viewMatrix) since cameraWorldMatrix's
+  // upper-left 3x3 is orthonormal and equals transpose(mat3(viewMatrix)).
+  const vRay = varying(cameraWorldMatrix.mul(vec4(slopeExpr, -1.0, 0.0)).xyz, 'vSkyRay')
 
-      vec3 cloudLight(vec3 sky, vec4 layer, float weight, float halo, float h) {
-        float top = layer.g, bottom = layer.b, core = layer.a;
-        vec3 duskTint = mix(vec3(.94,.66,.76),vec3(.57,.49,.71),smoothstep(.06,.30,h));
-        duskTint += vec3(.105,.087,.031)*bottom*(.45+halo) - .041*core;
-        vec3 moonTint = vec3(.154,.211,.37) + keyColor*(.055*top+.21*halo) - .036*core;
-        vec3 daylight = vec3(.88,.935,.99) + .096*top - vec3(.104,.071,.025)*bottom*core;
-        vec3 tint = mix(mix(duskTint,moonTint,night),daylight,day);
-        tint += dawn*vec3(-.05,.075,.107);
-        return mix(sky,tint,weight*layer.r);
-      }
-
-      float stars(vec2 grid) {
-        vec2 px = fwidth(grid);
-        vec2 cell = floor(grid);
-        if (cell.y < 0. || cell.y >= 96.) return 0.;
-        vec4 star = texelFetch(skyAtlas,ivec2(mod(cell.x+192.,384.),288.+cell.y),0);
-        if (star.b == 0.) return 0.;
-        vec2 delta = abs((fract(grid)-star.rg)/px);
-        float d = length(delta);
-        // Most stars are small and still. Only a few bright ones remain at dusk.
-        float ordinary = step(.65,star.b), bright = step(.92,star.b), guide = step(.99,star.b);
-        float strength = .28+.19*ordinary+.2*bright+.12*guide;
-        float size = 1.06+.31*ordinary+.28*bright+.15*guide;
-        float pulse = 1.-(.024+.095*ordinary)*(.5+.5*sin(time*(.49+star.a)+star.a*83.));
-        float point = 1.-smoothstep(.05,size,d);
-        float glint = guide * (1.-smoothstep(.0,.68,min(delta.x,delta.y))) * max(0.,1.-d/3.3);
-        float visibility = mix(smoothstep(.69,.97,star.b),1.,night);
-        return (point + .16*bright*exp(-d*.72) + .31*glint)*strength*pulse*visibility;
-      }
-
-      float moonSurface(vec2 uv) {
-        // Broad lunar maria with stepped edges to match the voxel sky.
-        vec2 q = floor(uv*13.)/13.;
-        float maria = smoothstep(.09,.31,length(q-vec2(-.32,.36)));
-        maria *= smoothstep(.12,.32,length(q-vec2(-.57,.09)));
-        maria *= smoothstep(.07,.24,length(q-vec2(.19,.42)));
-        maria *= smoothstep(.03,.18,length(q-vec2(.46,-.16)));
-        return .9+.1*maria-.09*dot(uv,uv)-.04*uv.x;
-      }
-      void main() {
-        vec3 direction = normalize(ray);
-        vec2 p = ray.xy / -ray.z;
-        float h = max((p.y - .078) * .8, 0.);
-        float sunAngle = length(direction - sunPos);
-        float moonAngle = length(direction - moonPos);
-        float sunHalo = exp(-sunAngle*5.1)*sunVis;
-        float moonHalo = exp(-moonAngle*5.1)*moonVis;
-        float halo = max(sunHalo, moonHalo);
-        float low = 1. - smoothstep(-.055, .14, h);
-        vec3 c = mix(vec3(.69,.55,.71),vec3(.235,.275,.53),smoothstep(.015,.29,h));
-        c += vec3(.21,.035,-.09)*low + vec3(.22,.105,.032)*sunHalo;
-        c += vec3(.125,.035,.006)*exp(-sunAngle*2.3)*sunVis;
-        vec3 midnight = mix(vec3(.28,.35,.55),vec3(.028,.049,.153),smoothstep(-.06,.26,h));
-        midnight += vec3(.086,.14,.23)*moonHalo;
-        c = mix(c,midnight,night);
-        vec3 blue = mix(vec3(.79,.909,.984),vec3(.136,.467,.837),smoothstep(-.035,.32,h));
-        c = mix(c,blue+vec3(.22,.16,.075)*sunHalo,day);
-
-        // Silver upper air and a narrow apricot horizon, rather than evening rose.
-        c += dawn * mix(vec3(-.036,.115,.081),vec3(.022,.127,.146),smoothstep(.01,.26,h));
-        float dusk = 1.-night-day;
-        float horizon = 1.-smoothstep(.02,.164,p.y);
-        c = mix(c,mist+vec3(.28,.15,.09)*dusk*sunHalo,.15*horizon);
-        c += keyColor*(.11+.09*day)*exp(-sunAngle*22.)*sunVis;
-        c += keyColor*.11*exp(-moonAngle*22.)*moonVis;
-        c += vec3(.044,.058,.098)*night*exp(-moonAngle*9.)*moonVis;
-        c += vec3(.038,.014,.004)*dusk*exp(-abs(p.y-sunPos.y)*18.)*sunHalo;
-        c += vec3(.013,-.003,.012)*sin(p.x*4.+h*3.)*smoothstep(.1,.31,h);
-
-        vec4 high = bank(p,0.,510.,.081);
-        vec4 mid = bank(p,1.,276.,.148);
-        vec4 lowBank = bank(p,2.,152.,.234);
-        float clearSun = mix(1., smoothstep(sunRadius+.004,sunRadius+.097,sunAngle), sunVis);
-        float clearMoon = mix(1., smoothstep(moonRadius+.004,moonRadius+.097,moonAngle), moonVis);
-        float openSky = smoothstep(.014,.089,h) * clearSun * clearMoon;
-        // Thin out scattered fragments first, keeping a few substantial banks.
-        float cirrus = openSky*(.5-.19*night-.12*day);
-        float cloud = openSky*(.79-.31*night+.08*day)*mix(1.,smoothstep(.24,.57,mid.r),night);
-        float wisp = openSky*(.65-.47*night-.24*day)*mix(1.,smoothstep(.22,.54,lowBank.r),day);
-        if (day < 1.) {
-          float density = high.r*cirrus + mid.r*cloud + lowBank.r*wisp;
-          float thickness = max(high.a*cirrus,max(mid.a*cloud,lowBank.a*wisp));
-          float visible = 1.-smoothstep(.025,.58,density+thickness*.86);
-          if (light > 0.) visible *= 1.-.79*light*light*beamMask();
-          visible *= smoothstep(.055-.033*night,.219-.096*night,h);
-          visible *= mix(1., smoothstep(sunRadius+.018,sunRadius+.16,sunAngle), sunVis);
-          visible *= mix(1., smoothstep(moonRadius+.018,moonRadius+.16,moonAngle), moonVis);
-          c += vec3(.95,.97,1.)*stars(p*96.)*visible*(1.-day);
-        }
-        // Separate sun and moon discs so they rise/set independently without morphing.
-        if (sunVis > .001 && sunAngle < sunRadius+.002) {
-          vec3 sunDisc = mix(vec3(1.,.984,.81),vec3(1.,.997,.947),day);
-          float sunEdge = 1.-smoothstep(sunRadius-.0009,sunRadius+.0009,sunAngle);
-          c = mix(c,sunDisc,sunEdge*sunVis);
-        }
-        if (moonVis > .001 && moonAngle < moonRadius+.002) {
-          vec3 tangent = normalize(cross(moonPos,vec3(0.,1.,0.)));
-          vec2 local = vec2(dot(direction,tangent),dot(direction,cross(tangent,moonPos)))/moonRadius;
-          vec3 moonDisc = vec3(.88,.947,1.)*moonSurface(local);
-          float moonEdge = 1.-smoothstep(moonRadius-.0009,moonRadius+.0009,moonAngle);
-          c = mix(c,moonDisc,moonEdge*moonVis);
-        }
-        c = cloudLight(c,high,cirrus,halo,h);
-        c = cloudLight(c,mid,cloud,halo,h);
-        c = cloudLight(c,lowBank,wisp,halo,h);
-        // Static sub-LSB noise softens gradient banding without frame flicker.
-        float grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-        gl_FragColor = vec4(c+(grain-.5)/255.,1.);
-      }`,
+  const beamMask = Fn(([ray]) => {
+    const width = beamWidth()
+    const normal = cross(beamAxis(), width)
+    const denom = dot(ray, normal)
+    const mask = float(0.0).toVar()
+    If(abs(denom).greaterThanEqual(0.001), () => {
+      const t = dot(lantern.sub(cameraPosition), normal).div(denom)
+      const delta = cameraPosition.add(ray.mul(t)).sub(lantern)
+      const along = dot(delta, beamAxis())
+      If(t.greaterThan(0.0).and(along.greaterThan(0.0)).and(along.lessThan(9.6)), () => {
+        mask.assign(beamAt(vec2(along, dot(delta, width))))
+      })
+    })
+    return mask
   })
+
+  const bank = Fn(([p, layer, depth, speed]) => {
+    // Intersect the viewing ray with a plane beyond the mountains. Wind
+    // wraps in texture space, independently of the camera's own movement.
+    const offset = cameraPosition.sub(eye)
+    const at = p.add(offset.xy.add(p.mul(offset.z)).div(depth))
+    const cell = at.mul(vec2(84.0, 148.0)).add(vec2(float(192.0).sub(time.mul(speed)), 0.0))
+    // Keep flat pixel interiors; filter only the boundary of a moving step.
+    const pixel = min(fwidth(cell), vec2(1.0))
+    const uvBase = floor(cell).add(0.5).add(smoothstep(vec2(1.0).sub(pixel), vec2(1.0), fract(cell)))
+    const uv = vec2(uvBase.x, clamp(uvBase.y, 0.5, 95.5).add(layer.mul(96.0)))
+    return texture(skyAtlas, uv.div(384.0)).level(0)
+  })
+
+  const cloudLight = Fn(([sky, layer, weight, halo, h]) => {
+    const top = layer.g
+    const bottom = layer.b
+    const core = layer.a
+    const duskTint = mix(vec3(0.94, 0.66, 0.76), vec3(0.57, 0.49, 0.71), smoothstep(0.06, 0.30, h))
+      .add(vec3(0.105, 0.087, 0.031).mul(bottom).mul(float(0.45).add(halo)))
+      .sub(core.mul(0.041))
+    const moonTint = vec3(0.154, 0.211, 0.37)
+      .add(keyColor.mul(top.mul(0.055).add(halo.mul(0.21))))
+      .sub(core.mul(0.036))
+    const daylight = vec3(0.88, 0.935, 0.99)
+      .add(top.mul(0.096))
+      .sub(vec3(0.104, 0.071, 0.025).mul(bottom).mul(core))
+    const tint = mix(mix(duskTint, moonTint, night), daylight, day)
+      .add(dawn.mul(vec3(-0.05, 0.075, 0.107)))
+    return mix(sky, tint, weight.mul(layer.r))
+  })
+
+  const stars = Fn(([grid, px]) => {
+    const cell = floor(grid)
+    const result = float(0.0).toVar()
+    If(cell.y.greaterThanEqual(0.0).and(cell.y.lessThan(96.0)), () => {
+      const tx = clamp(int(mod(cell.x.add(192.0), 384.0)), 0, 383)
+      const ty = clamp(int(cell.y.add(288.0)), 288, 383)
+      const star = textureLoad(skyAtlas, ivec2(tx, ty), int(0))
+      If(star.b.greaterThan(0.0), () => {
+        const delta = abs(fract(grid).sub(star.rg).div(px))
+        const d = length(delta)
+        // Most stars are small and still. Only a few bright ones remain at dusk.
+        const ordinary = step(0.65, star.b)
+        const bright = step(0.92, star.b)
+        const guide = step(0.99, star.b)
+        const strength = float(0.28).add(ordinary.mul(0.19)).add(bright.mul(0.2)).add(guide.mul(0.12))
+        const size = float(1.06).add(ordinary.mul(0.31)).add(bright.mul(0.28)).add(guide.mul(0.15))
+        const pulse = float(1.0).sub(float(0.024).add(ordinary.mul(0.095)).mul(float(0.5).add(float(0.5).mul(sin(time.mul(float(0.49).add(star.a)).add(star.a.mul(83.0)))))))
+        const point = float(1.0).sub(smoothstep(0.05, size, d))
+        const glint = guide.mul(float(1.0).sub(smoothstep(0.0, 0.68, min(delta.x, delta.y)))).mul(max(0.0, float(1.0).sub(d.div(3.3))))
+        const visibility = mix(smoothstep(0.69, 0.97, star.b), float(1.0), night)
+        result.assign(point.add(bright.mul(0.16).mul(exp(d.mul(-0.72)))).add(glint.mul(0.31)).mul(strength).mul(pulse).mul(visibility))
+      })
+    })
+    return result
+  })
+
+  const moonSurface = Fn(([uv]) => {
+    // Broad lunar maria with stepped edges to match the voxel sky.
+    const q = floor(uv.mul(13.0)).div(13.0)
+    const maria = smoothstep(0.09, 0.31, length(q.sub(vec2(-0.32, 0.36))))
+      .mul(smoothstep(0.12, 0.32, length(q.sub(vec2(-0.57, 0.09)))))
+      .mul(smoothstep(0.07, 0.24, length(q.sub(vec2(0.19, 0.42)))))
+      .mul(smoothstep(0.03, 0.18, length(q.sub(vec2(0.46, -0.16)))))
+    return float(0.9).add(maria.mul(0.1)).sub(dot(uv, uv).mul(0.09)).sub(uv.x.mul(0.04))
+  })
+
+  const material = new THREE.NodeMaterial()
+  material.depthWrite = false
+  material.fog = false
+  material.vertexNode = vec4(positionLocal.xy, 1.0, 1.0)
+  material.fragmentNode = Fn(() => {
+    const direction = normalize(vRay)
+    const p = vRay.xy.div(vRay.z.negate())
+    const h = max(p.y.sub(0.078).mul(0.8), 0.0)
+    const sunAngle = length(direction.sub(sunPos))
+    const moonAngle = length(direction.sub(moonPos))
+    const sunHalo = exp(sunAngle.mul(-5.1)).mul(sunVis)
+    const moonHalo = exp(moonAngle.mul(-5.1)).mul(moonVis)
+    const halo = max(sunHalo, moonHalo)
+    const low = float(1.0).sub(smoothstep(-0.055, 0.14, h))
+
+    const c = mix(vec3(0.69, 0.55, 0.71), vec3(0.235, 0.275, 0.53), smoothstep(0.015, 0.29, h))
+      .add(vec3(0.21, 0.035, -0.09).mul(low))
+      .add(vec3(0.22, 0.105, 0.032).mul(sunHalo))
+      .add(vec3(0.125, 0.035, 0.006).mul(exp(sunAngle.mul(-2.3))).mul(sunVis))
+      .toVar()
+    const midnight = mix(vec3(0.28, 0.35, 0.55), vec3(0.028, 0.049, 0.153), smoothstep(-0.06, 0.26, h))
+      .add(vec3(0.086, 0.14, 0.23).mul(moonHalo))
+    c.assign(mix(c, midnight, night))
+    const blue = mix(vec3(0.79, 0.909, 0.984), vec3(0.136, 0.467, 0.837), smoothstep(-0.035, 0.32, h))
+    c.assign(mix(c, blue.add(vec3(0.22, 0.16, 0.075).mul(sunHalo)), day))
+
+    // Silver upper air and a narrow apricot horizon, rather than evening rose.
+    c.addAssign(dawn.mul(mix(vec3(-0.036, 0.115, 0.081), vec3(0.022, 0.127, 0.146), smoothstep(0.01, 0.26, h))))
+    const dusk = float(1.0).sub(night).sub(day)
+    const horizon = float(1.0).sub(smoothstep(0.02, 0.164, p.y))
+    c.assign(mix(c, mist.add(vec3(0.28, 0.15, 0.09).mul(dusk).mul(sunHalo)), horizon.mul(0.15)))
+    c.addAssign(keyColor.mul(float(0.11).add(day.mul(0.09))).mul(exp(sunAngle.mul(-22.0))).mul(sunVis))
+    c.addAssign(keyColor.mul(0.11).mul(exp(moonAngle.mul(-22.0))).mul(moonVis))
+    c.addAssign(vec3(0.044, 0.058, 0.098).mul(night).mul(exp(moonAngle.mul(-9.0))).mul(moonVis))
+    c.addAssign(vec3(0.038, 0.014, 0.004).mul(dusk).mul(exp(abs(p.y.sub(sunPos.y)).mul(-18.0))).mul(sunHalo))
+    c.addAssign(vec3(0.013, -0.003, 0.012).mul(sin(p.x.mul(4.0).add(h.mul(3.0)))).mul(smoothstep(0.1, 0.31, h)))
+
+    const high = bank(p, float(0.0), float(510.0), float(0.081))
+    const mid = bank(p, float(1.0), float(276.0), float(0.148))
+    const lowBank = bank(p, float(2.0), float(152.0), float(0.234))
+    const starGrid = p.mul(96.0)
+    // Compute derivatives in uniform control flow for WGSL uniformity.
+    const starPx = fwidth(starGrid)
+
+    const clearSun = mix(float(1.0), smoothstep(sunRadius.add(0.004), sunRadius.add(0.097), sunAngle), sunVis)
+    const clearMoon = mix(float(1.0), smoothstep(moonRadius.add(0.004), moonRadius.add(0.097), moonAngle), moonVis)
+    const openSky = smoothstep(0.014, 0.089, h).mul(clearSun).mul(clearMoon)
+    // Thin out scattered fragments first, keeping a few substantial banks.
+    const cirrus = openSky.mul(float(0.5).sub(night.mul(0.19)).sub(day.mul(0.12)))
+    const cloud = openSky.mul(float(0.79).sub(night.mul(0.31)).add(day.mul(0.08))).mul(mix(float(1.0), smoothstep(0.24, 0.57, mid.r), night))
+    const wisp = openSky.mul(float(0.65).sub(night.mul(0.47)).sub(day.mul(0.24))).mul(mix(float(1.0), smoothstep(0.22, 0.54, lowBank.r), day))
+
+    If(day.lessThan(1.0), () => {
+      const density = high.r.mul(cirrus).add(mid.r.mul(cloud)).add(lowBank.r.mul(wisp))
+      const thickness = max(high.a.mul(cirrus), max(mid.a.mul(cloud), lowBank.a.mul(wisp)))
+      const visible = float(1.0).sub(smoothstep(0.025, 0.58, density.add(thickness.mul(0.86)))).toVar()
+      If(light.greaterThan(0.0), () => {
+        visible.mulAssign(float(1.0).sub(light.mul(light).mul(0.79).mul(beamMask(vRay))))
+      })
+      visible.mulAssign(smoothstep(float(0.055).sub(night.mul(0.033)), float(0.219).sub(night.mul(0.096)), h))
+      visible.mulAssign(mix(float(1.0), smoothstep(sunRadius.add(0.018), sunRadius.add(0.16), sunAngle), sunVis))
+      visible.mulAssign(mix(float(1.0), smoothstep(moonRadius.add(0.018), moonRadius.add(0.16), moonAngle), moonVis))
+      c.addAssign(vec3(0.95, 0.97, 1.0).mul(stars(starGrid, starPx)).mul(visible).mul(float(1.0).sub(day)))
+    })
+
+    // Separate sun and moon discs so they rise/set independently without morphing.
+    If(sunVis.greaterThan(0.001).and(sunAngle.lessThan(sunRadius.add(0.002))), () => {
+      const sunDisc = mix(vec3(1.0, 0.984, 0.81), vec3(1.0, 0.997, 0.947), day)
+      const sunEdge = float(1.0).sub(smoothstep(sunRadius.sub(0.0009), sunRadius.add(0.0009), sunAngle))
+      c.assign(mix(c, sunDisc, sunEdge.mul(sunVis)))
+    })
+    If(moonVis.greaterThan(0.001).and(moonAngle.lessThan(moonRadius.add(0.002))), () => {
+      const tangent = normalize(cross(moonPos, vec3(0.0, 1.0, 0.0)))
+      const local = vec2(dot(direction, tangent), dot(direction, cross(tangent, moonPos))).div(moonRadius)
+      const moonDisc = vec3(0.88, 0.947, 1.0).mul(moonSurface(local))
+      const moonEdge = float(1.0).sub(smoothstep(moonRadius.sub(0.0009), moonRadius.add(0.0009), moonAngle))
+      c.assign(mix(c, moonDisc, moonEdge.mul(moonVis)))
+    })
+
+    c.assign(cloudLight(c, high, cirrus, halo, h))
+    c.assign(cloudLight(c, mid, cloud, halo, h))
+    c.assign(cloudLight(c, lowBank, wisp, halo, h))
+
+    // Static sub-LSB noise softens gradient banding without frame flicker.
+    const grain = fract(float(52.982).mul(fract(dot(screenCoordinate.xy, vec2(0.06711, 0.00584)))))
+    return vec4(c.add(grain.sub(0.5).div(255.0)), 1.0)
+  })()
+
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
   sky.frustumCulled = false
   sky.renderOrder = 2

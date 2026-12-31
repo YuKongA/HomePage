@@ -82,7 +82,7 @@ export function createBeamHelpers(uniforms) {
   return { beamAxis, beamWidth, beamAt }
 }
 
-// Subtle warm grazing sweep across nearby headland rocks, trees & pier as the lantern rotates.
+// Subtle warm grazing sweep across upper canopies & cliffs inside the lantern's actual beam cone.
 export function createBeamSweep(uniforms) {
   const { lantern: uLantern, bearing, light, day, night } = uniforms
   const { amber, warmWhite } = lampColors
@@ -91,14 +91,15 @@ export function createBeamSweep(uniforms) {
     If(light.greaterThan(0.001), () => {
       const toSurface = world.sub(uLantern)
       const distXZ = length(toSurface.xz)
-      If(distXZ.greaterThan(1.4).and(distXZ.lessThan(22.0)), () => {
+      If(distXZ.greaterThan(2.0).and(distXZ.lessThan(18.5)), () => {
         const dirXZ = toSurface.xz.div(distXZ)
-        const align = smoothstep(0.92, 0.996, dot(dirXZ, bearing))
+        const align = smoothstep(0.94, 0.996, dot(dirXZ, bearing))
         const toLight = normalize(toSurface.negate())
         const facing = max(dot(normal, toLight), 0.0)
+        // Match the visible ±8.3° horizontal beam & soft lower Fresnel scatter skirt (avoid lighting low rocks directly underneath).
         const elev = toSurface.y.div(distXZ)
-        const vertical = smoothstep(-0.62, -0.04, elev).mul(float(1.0).sub(smoothstep(0.16, 0.48, elev)))
-        const atten = exp(distXZ.mul(-0.11)).mul(smoothstep(1.4, 3.2, distXZ))
+        const vertical = smoothstep(-0.34, -0.05, elev).mul(float(1.0).sub(smoothstep(0.11, 0.22, elev)))
+        const atten = exp(distXZ.mul(-0.13)).mul(smoothstep(2.0, 4.0, distXZ))
         const strength = align.mul(facing).mul(vertical).mul(atten).mul(light).mul(float(1.0).sub(day.mul(0.88)).add(night.mul(0.35)))
         sweep.assign(mix(amber, warmWhite, 0.32).mul(strength).mul(0.18))
       })

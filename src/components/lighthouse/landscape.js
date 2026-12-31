@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { texture, vec2 } from 'three/tsl'
 import { plantTree, speciesAt } from './vegetation.js'
-import { buildReefs, emitGround } from './ground.js'
+import { buildReefs, emitGround, reefs } from './ground.js'
 import { grain, plain } from './surfaceAtlas.js'
 import { gallery, iron, metal, paneAngle, towerX, wallRadius, windows } from './tower.js'
 
@@ -383,6 +383,26 @@ function bakeShallows(cells) {
     for (const [delta, weight] of brush) {
       const i = center + delta
       if (data[i] < weight) data[i] = weight
+    }
+  }
+  // Stamp emergent sea-level reefs with a compact waterline ring so each outcrop
+  // gets matching shallow tint & breathing shoreline foam without creating a wide bar.
+  for (const [rx, rz, width] of reefs) {
+    const gx = rx / step + coastSize / 2
+    const gz = rz / step - coastCenterZ + coastSize / 2
+    const rCells = 1.9 + width / step * 0.9
+    const bound = Math.ceil(rCells)
+    const ix0 = Math.round(gx), iz0 = Math.round(gz)
+    for (let dz = -bound; dz <= bound; dz++) {
+      for (let dx = -bound; dx <= bound; dx++) {
+        const ix = ix0 + dx, iz = iz0 + dz
+        if (ix < 0 || ix >= coastSize || iz < 0 || iz >= coastSize) continue
+        const t = Math.max(0, 1 - Math.hypot(ix - gx, iz - gz) / rCells)
+        if (!t) continue
+        const weight = Math.round(255 * Math.min(1, t * t * (3 - 2 * t) * 1.15))
+        const i = iz * coastSize + ix
+        if (data[i] < weight) data[i] = weight
+      }
     }
   }
   const map = new THREE.DataTexture(data, coastSize, coastSize, THREE.RedFormat)

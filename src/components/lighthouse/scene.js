@@ -475,6 +475,7 @@ export async function createScene(canvas, props, onDeviceLost) {
     lights.update(level(), still ? 1 : 1 - Math.exp(-dt * 8), day.value, night.value, t)
     shadows.render(renderer, scene, sun.value)
     effects.visible = light.value > 0 || guide.value > 0 || indoor.value > 0 || marker.value > 0
+    birds.visible = night.value < 0.92
     fireflies.visible = day.value < 0.95
 
     const yaw = still ? 0 : 0.032 * Math.sin(t * 0.43) - 0.13 * pointerX

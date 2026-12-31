@@ -135,10 +135,14 @@ export function emitGround(box, cell, base, edge, rise, step, corners, seeds) {
 }
 
 // Outcrops start at sea level and use the same reflection pass as the coast.
+export const reefs = [
+  [-2.18, 7.18, .47, .12], [-1.74, 7.42, .27, .069],
+  [-1.21, 9.71, .31, .11], [-2.29, 2.72, .36, .087], [6.87, -1.73, .47, .13],
+  [7.27, -1.66, .27, .07], [9.79, -.65, .58, .105], [10.26, -.53, .3, .057],
+]
+
 export function buildReefs(box) {
-  for (const [x, z, width, height] of [[-2.18, 7.18, .47, .12], [-1.74, 7.42, .27, .069],
-    [-1.21, 9.71, .31, .11], [-2.29, 2.72, .36, .087], [6.87, -1.73, .47, .13],
-    [7.27, -1.66, .27, .07], [9.79, -.65, .58, .105], [10.26, -.53, .3, .057]]) {
+  for (const [x, z, width, height] of reefs) {
     box(x, 0, z, width, height, width * .68, wetRock, 6)
     box(x - width * .08, height, z, width * .58, height * .32, width * .49, granite, 6, .82)
   }

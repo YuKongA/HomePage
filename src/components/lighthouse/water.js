@@ -162,16 +162,18 @@ export function createWater(uniforms, reflection) {
     })
     c.addAssign(paths.mul(float(1.0).sub(reflected.a.mul(0.89))).mul(float(1.0).sub(shade)))
 
-    // Subtle twinkling wave-facet glints only where the rotating lighthouse beam sweeps across ripples
-    // (never a flat solid wedge across the water!).
+    // Subtle twinkling wave-facet glints out on the open bay where the rotating beam's downward scatter
+    // actually reaches rippled slopes (never under the tower plinth or behind intervening headlands).
     If(light.greaterThan(0.001), () => {
       const fromLantern = p.sub(lantern.xz)
       const rBeam = length(fromLantern)
       const dirXZ = fromLantern.div(max(rBeam, 0.001))
-      const cone = smoothstep(0.955, 0.998, dot(dirXZ, bearing))
-      const rangeFade = smoothstep(2.2, 6.0, rBeam).mul(float(1.0).sub(smoothstep(10.0, 26.0, rBeam)))
+      const cone = smoothstep(0.958, 0.998, dot(dirXZ, bearing))
+      const rangeFade = smoothstep(6.0, 11.5, rBeam).mul(float(1.0).sub(smoothstep(14.5, 25.0, rBeam)))
+      const midCoast = shoreWeight(lantern.xz.add(fromLantern.mul(0.55)))
+      const openPath = float(1.0).sub(smoothstep(0.35, 0.80, max(midCoast, bank)))
       const waveGlint = smoothstep(0.56, 0.88, facet).mul(0.55).add(sparkle.mul(0.65))
-      const sweepAmt = cone.mul(rangeFade).mul(waveGlint).mul(float(1.0).sub(reflected.a.mul(0.85)))
+      const sweepAmt = cone.mul(rangeFade).mul(openPath).mul(waveGlint).mul(float(1.0).sub(reflected.a.mul(0.85)))
         .mul(light).mul(float(1.0).sub(day.mul(0.90)).add(night.mul(0.32)))
       c.addAssign(mix(amber, warmWhite, sparkle.mul(0.45)).mul(sweepAmt).mul(0.34))
     })

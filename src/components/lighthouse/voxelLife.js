@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import {
   Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
-  cos, float, max, mix, normalize, positionLocal, sin, smoothstep, step,
+  cos, float, max, mix, normalize, positionLocal, select, sin, smoothstep, step,
   varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl'
 import { randomSequence } from './landscape.js'
@@ -40,15 +40,18 @@ export function createVoxelBirds(uniforms) {
   const motionData = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
     const far = i >= 3
-    const cx = far ? -2 + (random() - 0.35) * 24 : -1.5 + (random() - 0.4) * 12
-    const cy = far ? 8.8 + random() * 7.5 : 5.8 + random() * 4.2
-    const cz = far ? -25 - random() * 28 : -9 - random() * 12
-    const radius = (far ? 8.0 : 4.8) + random() * 5.8
+    // Keep every orbit strictly over the open bay in front of the nearest mountain range (band 3 starts at z = -30.2).
+    const cx = far ? 1.5 + (random() - 0.35) * 16 : -1.0 + (random() - 0.4) * 11
+    const cy = far ? 8.4 + random() * 5.2 : 5.8 + random() * 3.8
+    const radius = (far ? 5.2 : 4.2) + random() * 3.8
+    const maxCz = far ? -16.0 : -8.5
+    const minCz = Math.max(-28.4 + radius * 0.56, far ? -23.5 : -16.5)
+    const cz = minCz + random() * Math.max(1.0, maxCz - minCz)
     orbitData.set([cx, cy, cz, radius], i * 4)
     motionData.set([
       (0.095 + random() * 0.07) * (random() < 0.5 ? 1 : -1),
       random() * Math.PI * 2,
-      (far ? 0.68 : 0.46) + random() * 0.26,
+      (far ? 0.56 : 0.44) + random() * 0.20,
       4.6 + random() * 2.0,
     ], i * 4)
   }
@@ -64,9 +67,11 @@ export function createVoxelBirds(uniforms) {
   const orbitAttr = attribute('orbit', 'vec4')
   const motionAttr = attribute('motion', 'vec4')
   const vWorld = varyingProperty('vec3', 'vVBirdWorld')
-  const vMeta = varyingProperty('vec2', 'vVBirdMeta') // tip, faceShade
+  const vMeta = varyingProperty('vec3', 'vVBirdMeta') // tip, faceShade, roostThreshold
 
   const material = new THREE.NodeMaterial()
+  material.transparent = true
+  material.depthWrite = false
   material.fog = false
   material.vertexNode = Fn(() => {
     const angle = motionAttr.y.add(time.mul(motionAttr.x))
@@ -93,8 +98,11 @@ export function createVoxelBirds(uniforms) {
 
     const world = vec3(cx, cy, cz).add(right.mul(lx)).add(vec3(0.0, ly, 0.0)).add(fwd.mul(lz))
     vWorld.assign(world)
-    vMeta.assign(vec2(step(0.24, span), shadeAttr))
-    return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(world, 1.0))
+    // Stagger twilight roosting per gull using its phase seed so gulls thin out naturally before nightfall.
+    const roostStart = float(0.22).add(motionAttr.y.div(6.2831853).mul(0.32))
+    vMeta.assign(vec3(step(0.24, span), shadeAttr, roostStart))
+    const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(world, 1.0))
+    return select(night.greaterThan(roostStart.add(0.36)), vec4(2.0, 2.0, 2.0, 1.0), clip)
   })()
 
   material.fragmentNode = Fn(() => {
@@ -106,11 +114,13 @@ export function createVoxelBirds(uniforms) {
       day,
     )
     const fog = smoothstep(16.0, 66.0, depth).mul(0.76)
-    return vec4(mix(lit, mist, fog), 1.0)
+    const active = float(1.0).sub(smoothstep(vMeta.z, vMeta.z.add(0.36), night))
+    return vec4(mix(lit, mist, fog), active)
   })()
 
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false
+  mesh.renderOrder = -1
   return mesh
 }
 
@@ -120,11 +130,11 @@ export function createVoxelFireflies(uniforms) {
   const { time, day, night, light } = uniforms
   const zones = [
     // Foreground left spruce grove
-    { cx: -4.8, cy: 1.55, cz: 8.6, rx: 1.4, ry: 0.75, rz: 1.1, n: 8 },
-    // Eastern headland fir & birch margin (well east of towerX = -6.7)
-    { cx: -3.6, cy: 1.65, cz: 0.4, rx: 0.9, ry: 0.85, rz: 1.1, n: 6 },
-    // Western pine margin (well west of towerX = -6.7)
-    { cx: -9.4, cy: 1.85, cz: -0.4, rx: 0.9, ry: 0.85, rz: 1.1, n: 4 },
+    { cx: -4.8, cy: 1.60, cz: 8.6, rx: 1.4, ry: 0.68, rz: 1.1, n: 8 },
+    // Eastern headland fir & birch margin (well east of towerX = -6.7, clear above turf)
+    { cx: -3.6, cy: 1.98, cz: 0.4, rx: 0.9, ry: 0.64, rz: 1.1, n: 6 },
+    // Western pine margin (well west of towerX = -6.7, clear above turf)
+    { cx: -9.4, cy: 2.12, cz: -0.4, rx: 0.9, ry: 0.62, rz: 1.1, n: 4 },
   ]
   const count = zones.reduce((s, z) => s + z.n, 0)
   const random = randomSequence(92817)

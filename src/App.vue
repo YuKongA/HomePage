@@ -26,6 +26,7 @@
         :hour="sceneHour"
         :pointer-x="pointerX"
         :pointer-y="pointerY"
+        :layout-moving="moving || drawerMoving"
         @visibility="onSceneVisibility"
       />
 

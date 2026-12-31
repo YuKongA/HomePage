@@ -7,7 +7,7 @@ import {
 import { buildLandscape, randomSequence, tenderCleatX, tenderPivot } from './landscape.js'
 import { createSurfaceAtlas, grain, grainLayers, plain } from './surfaceAtlas.js'
 import { createView } from './view.js'
-import { createFrameBudget } from './quality.js'
+import { createFrameBudget, drawingScale } from './quality.js'
 import { createTower } from './tower.js'
 import { createPierVisibility } from './pierShadows.js'
 import { createMountains } from './mountains.js'
@@ -428,26 +428,29 @@ export async function createScene(canvas, props, onDeviceLost) {
 
   let disposed = false
   let pointerX = 0, pointerY = 0
-  let width, height, profile
+  let pixelWidth, pixelHeight, profile, renderScale
   let mirrorYaw = 0, mirrorPitch = 0, nextMirror = 0
+  let canTime = renderer.hasFeature('timestamp-query')
+  let timing = false, nextSample = 0
 
-  function applyBudget() {
-    profile = budget.profile
-    const scale = Math.min(window.devicePixelRatio, 2, Math.sqrt(profile.pixels / (width * height)))
-    const w = Math.round(width * scale), h = Math.round(height * scale)
+  function applyBudget(scale) {
+    profile = budget.effects
+    renderScale = scale
+    const ratio = drawingScale(pixelWidth, pixelHeight, scale)
+    const w = Math.max(1, Math.round(pixelWidth * ratio))
+    const h = Math.max(1, Math.round(pixelHeight * ratio))
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)
     reflection.setSize(Math.ceil(w * profile.mirror), Math.ceil(h * profile.mirror))
     shadows.resize(profile.shadow)
     nextMirror = 0
   }
 
-  function resize(w, h, crop) {
+  function resize(w, h, crop, pw, ph) {
     view.resize(w, h, crop)
-    nextMirror = 0
-    if (width === w && height === h) return
-    width = w
-    height = h
-    applyBudget()
+    pixelWidth = pw
+    pixelHeight = ph
+    budget.resize(pw, ph)
+    renderScale = null
   }
 
   function restore() {
@@ -461,8 +464,13 @@ export async function createScene(canvas, props, onDeviceLost) {
     onDeviceLost?.(info)
   }
 
-  function render(dt, still) {
-    if (profile !== budget.profile) applyBudget()
+  function render(now, dt, still) {
+    const scale = still ? 1 : budget.scale
+    if (profile !== budget.effects || renderScale !== scale) applyBudget(scale)
+    // Three r187 records every pass while tracking is enabled. Sample just one
+    // complete frame at a time; never stall drawing on the GPU readback.
+    const sample = canTime && !still && !timing && now >= nextSample && budget.sampling
+    if (sample) renderer.backend.trackTimestamp = true
     const t = still ? 0 : uniforms.time.value + dt
     uniforms.time.value = t
     moveTender(uniforms.tenderPose.value, t)
@@ -498,6 +506,19 @@ export async function createScene(canvas, props, onDeviceLost) {
     }
     renderer.setRenderTarget(null)
     renderer.render(scene, view.camera)
+    if (sample) {
+      timing = true
+      nextSample = now + 215
+      renderer.resolveTimestampsAsync().then(ms => {
+        if (!disposed && ms > 0) budget.recordGpu(now, ms)
+        else canTime = false
+        timing = false
+      }, () => {
+        timing = false
+        canTime = false
+      })
+      renderer.backend.trackTimestamp = false
+    }
   }
 
   function dispose() {

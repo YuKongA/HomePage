@@ -22,6 +22,7 @@ const props = defineProps({
   hour: { type: Number, default: null },
   pointerX: { type: Number, default: 0 },
   pointerY: { type: Number, default: 0 },
+  layoutMoving: Boolean,
 })
 
 const container = ref(null)
@@ -31,14 +32,16 @@ const surface = ref(null)
 const canvas = ref(null)
 const painted = ref(false)
 
-let scene, motion, resizeObserver, visibilityObserver
+let scene, motion, resizeObserver, visibilityObserver, resolutionQuery
 let disposed = false
 let contextLost = false
 let visible = false
 let frame = 0
+let resolutionTimer = 0
 let previous = 0
 let width = 0
 let height = 0
+let pixelWidth = 0, pixelHeight = 0, dpr = 0
 const framing = { viewportWidth: 0, viewportHeight: 0, safeTop: 0, bleed: 0, clearance: 0 }
 let viewportDirty = false
 let crop = null
@@ -48,16 +51,16 @@ function draw(now) {
   frame = 0
   // Window resize precedes animation callbacks; ResizeObserver follows them.
   // Consume the new size here so we never draw the previous size first.
-  if (viewportDirty) measure()
-  if (motion.matches || scene.budget.due(now, sizePending)) {
+  if (viewportDirty || window.devicePixelRatio !== dpr) measure()
+  if (motion.matches || scene.budget.due(now, sizePending, props.layoutMoving)) {
     if (sizePending) {
       canvas.value.style.height = `${height}px`
-      scene.resize(width, height, crop)
+      scene.resize(width, height, crop, pixelWidth, pixelHeight)
       sizePending = false
     }
     const dt = previous ? Math.max(0, Math.min((now - previous) / 1000, 0.1)) : 0
     previous = now
-    scene.render(dt, motion.matches)
+    scene.render(now, dt, motion.matches)
     painted.value = true
   }
   if (!motion.matches) frame = requestAnimationFrame(draw)
@@ -68,8 +71,8 @@ function invalidate() {
     cancelAnimationFrame(frame)
     frame = 0
   } else if (!frame) {
-    scene.budget.reset()
     previous = performance.now()
+    scene.budget.reset(previous)
     frame = requestAnimationFrame(draw)
   }
 }
@@ -79,7 +82,14 @@ function markViewportDirty() {
   invalidate()
 }
 
-function measure() {
+// A monitor switch can change DPR without changing any CSS dimensions.
+function watchResolution(ratio) {
+  resolutionQuery?.removeEventListener('change', markViewportDirty)
+  resolutionQuery = window.matchMedia(`(resolution: ${ratio}dppx)`)
+  resolutionQuery.addEventListener('change', markViewportDirty)
+}
+
+function measure(deviceBox) {
   viewportDirty = false
   const { clientWidth: w, clientHeight: h } = surface.value
   if (!w || !h) return false
@@ -88,9 +98,23 @@ function measure() {
   const room = opening.value.getBoundingClientRect().height
   const reframe = width !== w || framing.viewportWidth !== vw || framing.viewportHeight !== vh ||
     framing.safeTop !== inset || framing.bleed !== sky || framing.clearance !== room
-  if (!reframe && height === h) return false
+  const ratio = window.devicePixelRatio
+  const changed = w !== width || h !== height || ratio !== dpr
+  if (ratio !== dpr) {
+    watchResolution(ratio)
+    dpr = ratio
+  }
+  // Some compositors report the host display's scale after a DPR switch.
+  // Prefer their exact snapped edges only when consistent with the page.
+  const exact = deviceBox && Math.abs(deviceBox.inlineSize - w * ratio) <= 2 &&
+    Math.abs(deviceBox.blockSize - h * ratio) <= 2
+  const pw = exact ? deviceBox.inlineSize : changed ? Math.round(w * ratio) : pixelWidth
+  const ph = exact ? deviceBox.blockSize : changed ? Math.round(h * ratio) : pixelHeight
+  if (!reframe && height === h && pw === pixelWidth && ph === pixelHeight) return false
   width = w
   height = h
+  pixelWidth = pw
+  pixelHeight = ph
   if (reframe) {
     framing.viewportWidth = vw
     framing.viewportHeight = vh
@@ -103,8 +127,9 @@ function measure() {
   return true
 }
 
-function resize() {
-  if (!measure() || !scene || !visible || document.hidden || contextLost) return
+function resize(entries) {
+  const box = entries.find(entry => entry.target === surface.value)?.devicePixelContentBoxSize?.[0]
+  if (!measure(box) || !scene || !visible || document.hidden || contextLost) return
   // A transition can finish after this frame's draw. The canvas keeps its
   // last rendered height until the next draw; clip it rather than stretch it.
   const now = document.timeline.currentTime ?? performance.now()
@@ -115,9 +140,25 @@ function resize() {
 
 watch([() => props.lit, () => props.brightness, () => props.atmosphere, () => props.hour], invalidate)
 
+// Some displays change scale without firing either resize or a media query
+// event. Animated frames check DPR already; a visible still has no next frame.
+function checkResolution() {
+  if (window.devicePixelRatio !== dpr) markViewportDirty()
+}
+
+function syncDrawing() {
+  const monitor = visible && !document.hidden && !contextLost && motion?.matches
+  if (monitor && !resolutionTimer) resolutionTimer = window.setInterval(checkResolution, 1000)
+  if (!monitor && resolutionTimer) {
+    clearInterval(resolutionTimer)
+    resolutionTimer = 0
+  }
+  invalidate()
+}
+
 function syncVisibility() {
   emit('visibility', visible && !document.hidden)
-  invalidate()
+  syncDrawing()
 }
 
 onMounted(async () => {
@@ -129,7 +170,11 @@ onMounted(async () => {
   })
   visibilityObserver.observe(container.value)
   resizeObserver = new ResizeObserver(resize)
-  resizeObserver.observe(surface.value)
+  if ('devicePixelContentBoxSize' in ResizeObserverEntry.prototype) {
+    resizeObserver.observe(surface.value, { box: 'device-pixel-content-box' })
+  } else {
+    resizeObserver.observe(surface.value)
+  }
   resizeObserver.observe(viewport.value)
   resizeObserver.observe(opening.value)
 
@@ -142,7 +187,7 @@ onMounted(async () => {
     const created = await module.createScene(canvas.value, props, () => {
       contextLost = true
       painted.value = false
-      invalidate()
+      syncDrawing()
     })
     if (disposed || !canvas.value) {
       created.dispose()
@@ -156,15 +201,15 @@ onMounted(async () => {
   canvas.value.addEventListener('webglcontextlost', onContextChange)
   canvas.value.addEventListener('webglcontextrestored', onContextChange)
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  motion.addEventListener('change', invalidate)
-  invalidate()
+  motion.addEventListener('change', syncDrawing)
+  syncDrawing()
 })
 
 function onContextChange(event) {
   if (event.type === 'webglcontextlost') event.preventDefault()
   contextLost = event.type === 'webglcontextlost'
   painted.value = false
-  invalidate()
+  syncDrawing()
 }
 
 onBeforeUnmount(() => {
@@ -172,7 +217,9 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
   canvas.value?.removeEventListener('webglcontextlost', onContextChange)
   canvas.value?.removeEventListener('webglcontextrestored', onContextChange)
-  motion?.removeEventListener('change', invalidate)
+  clearInterval(resolutionTimer)
+  motion?.removeEventListener('change', syncDrawing)
+  resolutionQuery?.removeEventListener('change', markViewportDirty)
   document.removeEventListener('visibilitychange', syncVisibility)
   window.removeEventListener('resize', markViewportDirty)
   resizeObserver?.disconnect()

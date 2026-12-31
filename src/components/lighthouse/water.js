@@ -93,7 +93,7 @@ export function createWater(uniforms, reflection) {
     const far = smoothstep(9.0, 39.0, depth)
     const shallow = smoothstep(5.0, 15.0, depth)
     const p = vWorld.xz
-    const bank = shoreWeight(p)
+    const bank = shoreWeight(p).toVar()
     // Coherent gusts move adjacent rows together. Short ripples are
     // sheltered by the coast and fade before the far shore aliases.
     const swell = sin(p.x.mul(0.84).add(p.y.mul(1.37)).sub(time.mul(0.78)))
@@ -114,18 +114,18 @@ export function createWater(uniforms, reflection) {
     let deep = mix(vec3(0.066, 0.135, 0.28), vec3(0.023, 0.052, 0.122), night)
     deep = mix(deep, vec3(0.074, 0.273, 0.474), day)
     deep = deep.add(dawn.mul(vec3(0.038, 0.083, 0.092)))
-    deep = deep.add(bank.mul(mix(vec3(0.014, 0.058, 0.065), vec3(0.005, 0.148, 0.086), day)))
-    // Subtle translucent coastal caustics in shallow bank areas (BSL-shader style clarity, preserves palette).
-    const caustUV = p.mul(2.1).add(vec2(swell.mul(0.22), time.mul(0.32)))
-    const caust = pow(
-      clamp(float(1.0).sub(abs(sin(caustUV.x.add(cos(caustUV.y.mul(1.25).sub(time.mul(0.45))).mul(0.7))))), 0.0, 1.0),
-      3.5,
-    )
-    const shallowCaust = smoothstep(0.22, 0.85, bank).mul(float(1.0).sub(far.mul(0.8))).mul(float(1.0).sub(shade))
-    deep = deep.add(
-      mix(vec3(0.024, 0.068, 0.088), vec3(0.045, 0.14, 0.13), day)
-        .mul(caust).mul(shallowCaust).mul(float(0.45).add(day.mul(0.55)).sub(night.mul(0.35))),
-    )
+    deep = deep.add(bank.mul(mix(vec3(0.014, 0.058, 0.065), vec3(0.005, 0.148, 0.086), day))).toVar()
+    // Outside the shallow shelf this contribution is identically zero.
+    If(bank.greaterThan(0.22), () => {
+      const caustUV = p.mul(2.1).add(vec2(swell.mul(0.22), time.mul(0.32)))
+      const caust = pow(
+        clamp(float(1.0).sub(abs(sin(caustUV.x.add(cos(caustUV.y.mul(1.25).sub(time.mul(0.45))).mul(0.7))))), 0.0, 1.0),
+        3.5,
+      )
+      const shallowCaust = smoothstep(0.22, 0.85, bank).mul(float(1.0).sub(far.mul(0.8))).mul(float(1.0).sub(shade))
+      deep.addAssign(mix(vec3(0.024, 0.068, 0.088), vec3(0.045, 0.14, 0.13), day)
+        .mul(caust).mul(shallowCaust).mul(float(0.45).add(day.mul(0.55)).sub(night.mul(0.35))))
+    })
 
     const haze = mist.mul(vec3(0.85, 0.9, 0.97)).mul(float(1.0).sub(night.mul(0.18)))
     const dusk = float(1.0).sub(day).sub(night)
@@ -169,13 +169,15 @@ export function createWater(uniforms, reflection) {
       const rBeam = length(fromLantern)
       const dirXZ = fromLantern.div(max(rBeam, 0.001))
       const cone = smoothstep(0.958, 0.998, dot(dirXZ, bearing))
-      const rangeFade = smoothstep(6.0, 11.5, rBeam).mul(float(1.0).sub(smoothstep(14.5, 25.0, rBeam)))
-      const midCoast = shoreWeight(lantern.xz.add(fromLantern.mul(0.55)))
-      const openPath = float(1.0).sub(smoothstep(0.35, 0.80, max(midCoast, bank)))
-      const waveGlint = smoothstep(0.56, 0.88, facet).mul(0.55).add(sparkle.mul(0.65))
-      const sweepAmt = cone.mul(rangeFade).mul(openPath).mul(waveGlint).mul(float(1.0).sub(reflected.a.mul(0.85)))
-        .mul(light).mul(float(1.0).sub(day.mul(0.90)).add(night.mul(0.32)))
-      c.addAssign(mix(amber, warmWhite, sparkle.mul(0.45)).mul(sweepAmt).mul(0.34))
+      If(cone.greaterThan(0).and(rBeam.greaterThan(6)).and(rBeam.lessThan(25)), () => {
+        const rangeFade = smoothstep(6.0, 11.5, rBeam).mul(float(1.0).sub(smoothstep(14.5, 25.0, rBeam)))
+        const midCoast = shoreWeight(lantern.xz.add(fromLantern.mul(0.55)))
+        const openPath = float(1.0).sub(smoothstep(0.35, 0.80, max(midCoast, bank)))
+        const waveGlint = smoothstep(0.56, 0.88, facet).mul(0.55).add(sparkle.mul(0.65))
+        const sweepAmt = cone.mul(rangeFade).mul(openPath).mul(waveGlint).mul(float(1.0).sub(reflected.a.mul(0.85)))
+          .mul(light).mul(float(1.0).sub(day.mul(0.90)).add(night.mul(0.32)))
+        c.addAssign(mix(amber, warmWhite, sparkle.mul(0.45)).mul(sweepAmt).mul(0.34))
+      })
     })
 
     If(
@@ -208,10 +210,12 @@ export function createWater(uniforms, reflection) {
     )
 
     // Delicate breathing shoreline foam accent where voxel rocks meet the bay.
-    const lap = sin(bank.mul(16.0).sub(time.mul(1.8)).add(chop.mul(2.4))).mul(0.5).add(0.5)
-    const shoreFoam = smoothstep(0.84, 0.97, bank).mul(smoothstep(0.32, 0.88, lap.mul(0.75).add(crest.mul(0.45)))).mul(float(1.0).sub(far.mul(0.8)))
-    const foamCol = mix(mix(vec3(0.72, 0.66, 0.74), vec3(0.36, 0.48, 0.68), night), vec3(0.88, 0.95, 0.99), day)
-    c.assign(mix(c, foamCol, shoreFoam.mul(float(0.28).sub(night.mul(0.08)))))
+    If(bank.greaterThan(0.84), () => {
+      const lap = sin(bank.mul(16.0).sub(time.mul(1.8)).add(chop.mul(2.4))).mul(0.5).add(0.5)
+      const shoreFoam = smoothstep(0.84, 0.97, bank).mul(smoothstep(0.32, 0.88, lap.mul(0.75).add(crest.mul(0.45)))).mul(float(1.0).sub(far.mul(0.8)))
+      const foamCol = mix(mix(vec3(0.72, 0.66, 0.74), vec3(0.36, 0.48, 0.68), night), vec3(0.88, 0.95, 0.99), day)
+      c.assign(mix(c, foamCol, shoreFoam.mul(float(0.28).sub(night.mul(0.08)))))
+    })
 
     c.mulAssign(float(1.0).sub(hullContact(p)))
     c.assign(mix(c, haze.add(glow.mul(vec3(0.32, 0.14, 0.06))), smoothstep(41.0, 85.0, depth).mul(0.72)))

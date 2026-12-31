@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import {
-  Fn, abs, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp, float,
+  Fn, If, abs, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp, float,
   max, positionLocal, select, smoothstep, texture, uniform, vec2, vec4,
 } from 'three/tsl'
 import { referenceRay } from './view.js'
@@ -222,12 +222,15 @@ export function createShadowAt(shadowDepth, lightMatrix, shadowTexel) {
     const fade = float(1.0).sub(smoothstep(0.45, 0.49, max(edge.x, edge.y)))
     const inRange = fade.greaterThan(0.0).and(q.z.greaterThan(0.0)).and(q.z.lessThan(1.0))
     const compareZ = clamp(q.z.sub(0.00052), 0.0, 1.0)
-    // Rotated 4-tap Poisson disk in uniform control flow for softer penumbrae & WGSL uniformity.
-    const s0 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.82, -0.34).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
-    const s1 = texture(shadowDepth, clamp(q.xy.add(vec2(0.34, -0.82).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
-    const s2 = texture(shadowDepth, clamp(q.xy.add(vec2(0.82, 0.34).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
-    const s3 = texture(shadowDepth, clamp(q.xy.add(vec2(-0.34, 0.82).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
-    const visibility = s0.add(s1).add(s2).add(s3).mul(0.25)
+    // Branch only on a uniform: the comparison sampler needs uniform control
+    // flow. Smaller maps already have a wider hardware-filtered footprint.
+    const visibility = float(0).toVar()
+    If(shadowTexel.x.greaterThanEqual(1 / 1024), () => {
+      visibility.assign(texture(shadowDepth, clamp(q.xy, 0.0, 1.0)).compare(compareZ))
+    }).Else(() => {
+      const tap = (x, y) => texture(shadowDepth, clamp(q.xy.add(vec2(x, y).mul(shadowTexel)), 0.0, 1.0)).compare(compareZ)
+      visibility.assign(tap(-.82, -.34).add(tap(.34, -.82)).add(tap(.82, .34)).add(tap(-.34, .82)).mul(.25))
+    })
     return select(inRange, float(1.0).sub(visibility).mul(fade), float(0.0))
   })
 }

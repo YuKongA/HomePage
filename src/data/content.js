@@ -1,3 +1,64 @@
+const projects = [
+  {
+    id: 'hq-icon', name: 'HQ-ICON', tag: 'Web', stars: '680', featured: true,
+    live: 'https://icon.yukonga.top/',
+    repo: 'https://github.com/YuKongA/HQ-ICON',
+    zh: '从 App Store 获取高清应用图标',
+    en: 'Get high-resolution app icons from the App Store.',
+  },
+  {
+    id: 'updater-kmp', name: 'Updater-KMP', tag: 'Kotlin Multiplatform', stars: '362', featured: true,
+    repo: 'https://github.com/YuKongA/Updater-KMP', icon: '/projects/updater-kmp.svg',
+    zh: '查询 HyperOS 和 MIUI 卡刷包信息',
+    en: 'Look up HyperOS and MIUI recovery ROMs across platforms.',
+  },
+  {
+    id: 'mishka', name: 'Mishka', tag: 'Android · Kotlin', stars: '309', featured: true,
+    repo: 'https://github.com/YuKongA/Mishka', icon: '/projects/mishka.svg',
+    zh: 'Android 平台的 mihomo 图形客户端',
+    en: 'A graphical client for mihomo on Android.',
+  },
+  {
+    id: 'miuix-skills', name: 'miuix-skills', tag: 'Agent Skills', stars: '64',
+    repo: 'https://github.com/compose-miuix-ui/miuix-skills', icon: '/projects/miuix-skills.webp',
+    zh: '用于构建 Miuix 界面的 Agent 技能集',
+    en: 'Agent skills for building Miuix interfaces.',
+  },
+  {
+    id: 'font-weight-test', name: 'Font Weight Test', tag: 'Kotlin Multiplatform', stars: '63',
+    live: 'https://font.yukonga.top/',
+    repo: 'https://github.com/YuKongA/Font_Weight_Test-KMP', icon: '/projects/font-weight-test.svg',
+    zh: '跨平台测试字体字重与 Unicode 字符显示',
+    en: 'Compare font weights and Unicode characters across platforms.',
+  },
+  {
+    id: 'oplus-connect', name: 'oplus-connect', tag: 'Rust', stars: '58',
+    repo: 'https://github.com/YuKongA/oplus-connect', icon: '/projects/oplus-connect.webp',
+    zh: '非官方 O+ 互联桌面客户端',
+    en: 'An unofficial desktop client for O+ Connect.',
+  },
+]
+
+const contributions = [
+  {
+    name: 'KernelSU', href: 'https://github.com/tiann/KernelSU', icon: '/apps/KernelSU.svg', commits: 188,
+    zh: { role: '核心贡献', desc: '基于内核的 Android Root 方案' },
+    en: { role: 'Core contributor', desc: 'Kernel-based root for Android' },
+  },
+  {
+    name: 'LSPrivilege', href: 'https://github.com/LSPosed/LSPrivilege', icon: '/projects/lsprivilege.svg', commits: 66,
+    zh: { role: '组织成员', desc: '模块化 Android 临时 Root 工具' },
+    en: { role: 'Organization member', desc: 'Temporary root access for Android' },
+  },
+  {
+    name: 'HyperCeiler', href: 'https://github.com/ReChronoRain/HyperCeiler', icon: '/projects/hyperceiler.svg', commits: 15,
+    zh: { role: '组织成员', desc: 'HyperOS 系统界面与功能增强模块' },
+    en: { role: 'Organization member', desc: 'HyperOS customization module' },
+  },
+]
+
+const viewMore = { zh: '查看更多', en: 'View more' }
+
 export const content = {
   zh: {
     nav: {
@@ -58,7 +119,8 @@ export const content = {
       },
       ecosystem: {
         title: '使用 Miuix 构建的应用',
-        more: '查看更多',
+        more: viewMore.zh,
+        moreLabel: '查看更多使用 Miuix 构建的应用',
         apps: [
           {
             name: 'KernelSU',
@@ -90,108 +152,16 @@ export const content = {
     projects: {
       title: '个人项目',
       viewRepo: '查看源码',
-      items: [
-        {
-          id: 'hq-icon',
-          name: 'HQ-ICON',
-          tag: 'Web',
-          stars: '680',
-          desc: '从 App Store 获取高清应用图标的 Web 工具',
-          live: 'https://icon.yukonga.top/',
-          repo: 'https://github.com/YuKongA/HQ-ICON',
-          featured: true,
-        },
-        {
-          id: 'updater-kmp',
-          name: 'Updater-KMP',
-          tag: 'Kotlin Multiplatform',
-          stars: '362',
-          desc: '跨平台获取 HyperOS / MIUI 卡刷包信息',
-          repo: 'https://github.com/YuKongA/Updater-KMP',
-          featured: true,
-        },
-        {
-          id: 'mishka',
-          name: 'Mishka',
-          tag: 'Android · Kotlin',
-          stars: '309',
-          desc: 'Android 平台的 mihomo 图形客户端',
-          repo: 'https://github.com/YuKongA/Mishka',
-        },
-        {
-          id: 'miuix-skills',
-          name: 'miuix-skills',
-          tag: 'Agent Skills',
-          stars: '64',
-          desc: '用于构建 Miuix 界面的 Agent 技能集',
-          repo: 'https://github.com/compose-miuix-ui/miuix-skills',
-        },
-        {
-          id: 'font-weight-test',
-          name: 'Font Weight Test',
-          tag: 'Kotlin Multiplatform',
-          stars: '63',
-          desc: '跨平台字重与 Unicode 字符测试工具',
-          live: 'https://font.yukonga.top/',
-          repo: 'https://github.com/YuKongA/Font_Weight_Test-KMP',
-        },
-        {
-          id: 'oplus-connect',
-          name: 'oplus-connect',
-          tag: 'Rust',
-          stars: '58',
-          desc: '非官方 O+ 互联桌面客户端',
-          repo: 'https://github.com/YuKongA/oplus-connect',
-        },
-        {
-          id: 'payload-extract',
-          name: 'payload_extract_gui',
-          tag: 'Rust · KMP GUI',
-          stars: '53',
-          desc: '跨平台 Android payload.bin 解包图形工具',
-          repo: 'https://github.com/YuKongA/payload_extract_gui',
-        },
-        {
-          id: 'miuix-vue',
-          name: 'miuix-vue',
-          tag: 'Vue 3 · TypeScript',
-          stars: '35',
-          desc: '采用 Miuix 设计的 Vue 3 组件库',
-          live: 'https://yukonga.github.io/miuix-vue/',
-          repo: 'https://github.com/YuKongA/miuix-vue',
-        },
-      ],
+      open: '在线使用',
+      items: projects.map(({ zh, en, ...item }) => ({ ...item, desc: zh })),
     },
     contributions: {
       title: '开源贡献',
-      moreLabel: '在 GitHub 查看更多',
+      more: viewMore.zh,
+      moreLabel: '在 GitHub 查看更多开源贡献',
       moreHref: 'https://github.com/YuKongA',
-      items: [
-        {
-          name: 'tiann/KernelSU',
-          roleLabel: '核心贡献',
-          role: '核心贡献 · 188 次提交',
-          stars: '22.9k',
-          desc: '基于内核的 Android Root 方案',
-          href: 'https://github.com/tiann/KernelSU',
-        },
-        {
-          name: 'LSPosed/LSPrivilege',
-          roleLabel: '组织成员',
-          role: '组织成员 · 66 次提交',
-          stars: '3.7k',
-          desc: '面向 Android 的模块化内核提权应用',
-          href: 'https://github.com/LSPosed/LSPrivilege',
-        },
-        {
-          name: 'ReChronoRain/HyperCeiler',
-          roleLabel: '组织成员',
-          role: '组织成员 · 15 次提交',
-          stars: '6.1k',
-          desc: 'HyperOS 系统增强模块',
-          href: 'https://github.com/ReChronoRain/HyperCeiler',
-        },
-      ],
+      commitUnit: () => '次提交',
+      items: contributions.map(({ zh, en, ...item }) => ({ ...item, ...zh })),
     },
     footer: {
       links: [
@@ -260,7 +230,8 @@ export const content = {
       },
       ecosystem: {
         title: 'Built with Miuix',
-        more: 'View more',
+        more: viewMore.en,
+        moreLabel: 'View more apps built with Miuix',
         apps: [
           {
             name: 'KernelSU',
@@ -291,109 +262,17 @@ export const content = {
     },
     projects: {
       title: 'Projects',
-      viewRepo: 'View Source',
-      items: [
-        {
-          id: 'hq-icon',
-          name: 'HQ-ICON',
-          tag: 'Web',
-          stars: '680',
-          desc: 'Get app icons from the App Store on the web',
-          live: 'https://icon.yukonga.top/',
-          repo: 'https://github.com/YuKongA/HQ-ICON',
-          featured: true,
-        },
-        {
-          id: 'updater-kmp',
-          name: 'Updater-KMP',
-          tag: 'Kotlin Multiplatform',
-          stars: '362',
-          desc: 'Get HyperOS / MIUI recovery ROM info across platforms',
-          repo: 'https://github.com/YuKongA/Updater-KMP',
-          featured: true,
-        },
-        {
-          id: 'mishka',
-          name: 'Mishka',
-          tag: 'Android · Kotlin',
-          stars: '309',
-          desc: 'A mihomo GUI for Android',
-          repo: 'https://github.com/YuKongA/Mishka',
-        },
-        {
-          id: 'miuix-skills',
-          name: 'miuix-skills',
-          tag: 'Agent Skills',
-          stars: '64',
-          desc: 'Agent skills for building Miuix UIs',
-          repo: 'https://github.com/compose-miuix-ui/miuix-skills',
-        },
-        {
-          id: 'font-weight-test',
-          name: 'Font Weight Test',
-          tag: 'Kotlin Multiplatform',
-          stars: '63',
-          desc: 'Multiplatform font weight and Unicode test tool',
-          live: 'https://font.yukonga.top/',
-          repo: 'https://github.com/YuKongA/Font_Weight_Test-KMP',
-        },
-        {
-          id: 'oplus-connect',
-          name: 'oplus-connect',
-          tag: 'Rust',
-          stars: '58',
-          desc: 'An unofficial client for O+ Connect',
-          repo: 'https://github.com/YuKongA/oplus-connect',
-        },
-        {
-          id: 'payload-extract',
-          name: 'payload_extract_gui',
-          tag: 'Rust · KMP GUI',
-          stars: '53',
-          desc: 'Multiplatform Android payload.bin extractor GUI',
-          repo: 'https://github.com/YuKongA/payload_extract_gui',
-        },
-        {
-          id: 'miuix-vue',
-          name: 'miuix-vue',
-          tag: 'Vue 3 · TypeScript',
-          stars: '35',
-          desc: 'A Vue 3 component library with Miuix design',
-          live: 'https://yukonga.github.io/miuix-vue/',
-          repo: 'https://github.com/YuKongA/miuix-vue',
-        },
-      ],
+      viewRepo: 'View source',
+      open: 'Open site',
+      items: projects.map(({ zh, en, ...item }) => ({ ...item, desc: en })),
     },
     contributions: {
       title: 'Open Source',
-      moreLabel: 'More on GitHub',
+      more: viewMore.en,
+      moreLabel: 'View more open source contributions on GitHub',
       moreHref: 'https://github.com/YuKongA',
-      items: [
-        {
-          name: 'tiann/KernelSU',
-          roleLabel: 'Core Contributor',
-          role: 'Core Contributor · 188 commits',
-          stars: '22.9k',
-          desc: 'A kernel-based root solution for Android',
-          href: 'https://github.com/tiann/KernelSU',
-        },
-        {
-          name: 'LSPosed/LSPrivilege',
-          roleLabel: 'Org Member',
-          role: 'Org Member · 66 commits',
-          stars: '3.7k',
-          desc: 'Modular kernel privilege-escalation app for Android',
-          href: 'https://github.com/LSPosed/LSPrivilege',
-        },
-        {
-          name: 'ReChronoRain/HyperCeiler',
-          roleLabel: 'Org Member',
-          role: 'Org Member · 15 commits',
-          stars: '6.1k',
-          desc: 'HyperOS enhancement module',
-          href: 'https://github.com/ReChronoRain/HyperCeiler',
-        },
-      ],
+      commitUnit: count => count === 1 ? 'commit' : 'commits',
+      items: contributions.map(({ zh, en, ...item }) => ({ ...item, ...en })),
     },
     footer: {
       links: [

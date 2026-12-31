@@ -1,0 +1,39 @@
+Project artwork — upstream sources and licenses
+
+miuix-skills.webp — Miuix example icon, Copyright 2025 compose-miuix-ui contributors, Apache-2.0.
+Cropped, flattened on white and resized to WebP on 2026-12-31.
+https://github.com/compose-miuix-ui/miuix/tree/beb68883977921d86466cf82f892ff82ee682257/example/android/src/main/res
+
+updater-kmp.svg — Apache-2.0, converted from Android XML on 2026-12-31
+https://github.com/YuKongA/Updater-KMP/tree/021f6b95fb66cb17387c85c52fba2a2f3e5fbe50/app/android/src/main/res
+
+font-weight-test.svg — Apache-2.0, converted from Android XML on 2026-12-31
+https://github.com/YuKongA/Font_Weight_Test-KMP/tree/1bf9d94c3778b88a57b9127d1b46f8a2bdab7ff1/android/src/main/res
+
+hyperceiler.svg — AGPL-3.0-or-later, converted from Android XML on 2026-12-31
+https://github.com/ReChronoRain/HyperCeiler/tree/b32480192ccb6c8c12f0281dbb0da8fbc6058e69/app/src/main/res
+
+oplus-connect.webp — MIT (below), flattened on white and resized to WebP on 2026-12-31
+https://github.com/YuKongA/oplus-connect/blob/69e2472c04a6588f7942437538775b992553c80e/oplus-connect-gui/assets/logo.png
+
+MIT License
+
+Copyright (c) 2026 YuKongA
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

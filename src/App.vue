@@ -167,7 +167,7 @@ import PageCursor from './components/PageCursor.vue'
 
 const lang = ref('zh')
 const liveStats = ref(null)
-const copy = computed(() => mergeLiveStats(content[lang.value], liveStats.value, lang.value))
+const copy = computed(() => mergeLiveStats(content[lang.value], liveStats.value))
 
 const navSectionIds = ['miuix', 'projects', 'contributions']
 const navItems = computed(() =>

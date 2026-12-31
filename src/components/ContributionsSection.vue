@@ -1,41 +1,40 @@
 <template>
   <section id="contributions" class="section-block">
     <div class="container">
-      <header class="section-head">
+      <header class="section-head contrib-head">
         <h2 class="section-title">{{ copy.title }}</h2>
+        <a
+          class="action-link more-link"
+          :href="copy.moreHref"
+          target="_blank"
+          rel="noopener noreferrer"
+          :aria-label="copy.moreLabel"
+        >
+          {{ copy.more }}
+          <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
+        </a>
       </header>
 
       <div class="surface-card contrib-list">
         <a
           v-for="item in copy.items"
-          :key="item.name"
+          :key="item.href"
           :href="item.href"
           target="_blank"
           rel="noopener noreferrer"
-          class="contrib-row"
+          class="surface-link contrib-row"
         >
-          <div class="contrib-main">
-            <div class="contrib-title-line">
-              <h3 class="contrib-name">{{ item.name }}</h3>
-              <span class="contrib-role">{{ item.role }}</span>
-            </div>
-            <p class="contrib-desc">{{ item.desc }}</p>
+          <img class="app-icon" :src="item.icon" width="48" height="48" alt="" />
+          <div class="contrib-title">
+            <h3>{{ item.name }}</h3>
+            <span>{{ item.role }}</span>
           </div>
-
-          <div class="contrib-trailing">
-            <StarCount :count="item.stars" />
-            <MiuixIcon :icon="ChevronForward" weight="medium" :size="15" class="row-chevron" />
-          </div>
-        </a>
-
-        <a
-          :href="copy.moreHref"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="contrib-row contrib-more"
-        >
-          <span>{{ copy.moreLabel }}</span>
-          <MiuixIcon :icon="ChevronForward" weight="medium" :size="15" class="row-chevron" />
+          <p>{{ item.desc }}</p>
+          <span class="commit-count">
+            <strong>{{ item.commits }}</strong>
+            {{ copy.commitUnit(item.commits) }}
+          </span>
+          <ExternalArrow />
         </a>
       </div>
     </div>
@@ -45,105 +44,149 @@
 <script setup>
 import { MiuixIcon } from 'miuix-vue'
 import { ChevronForward } from 'miuix-vue/icons'
-import StarCount from './StarCount.vue'
+import ExternalArrow from './ExternalArrow.vue'
 
-defineProps({
-  copy: { type: Object, required: true },
-})
+defineProps({ copy: { type: Object, required: true } })
 </script>
 
 <style scoped>
-.contrib-list {
-  overflow: hidden;
-}
-
-.contrib-row {
+.contrib-head {
+  max-width: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 18px 24px;
-  border-top: 1px solid var(--border-subtle);
-  transition: background-color 0.18s ease;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.contrib-head .more-link {
+  position: relative;
+  top: 3px;
+}
+
+.contrib-list {
+  --inset: 24px;
+  --gap: 18px;
+  --icon: 48px;
+}
+
+.contrib-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--icon) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px var(--gap);
+  padding: 20px var(--inset);
 }
 
 .contrib-row:first-child {
-  border-top: 0;
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
 }
 
-.contrib-row:hover {
-  background: var(--surface-subtle);
+.contrib-row:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
 }
 
-.contrib-row:hover .row-chevron {
-  color: var(--text-primary);
-  transform: translateX(2px);
+.contrib-row + .contrib-row::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: calc(var(--inset) + var(--icon) + var(--gap)) var(--inset);
+  height: 1px;
+  background: var(--border-subtle);
 }
 
-.contrib-main {
-  min-width: 0;
+.app-icon {
+  grid-area: 1 / 1 / 3;
+  width: var(--icon);
+  height: var(--icon);
 }
 
-.contrib-title-line {
+.external-arrow {
+  grid-area: 1 / 4 / 3;
+}
+
+.contrib-title {
+  grid-column: 2;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 2px 12px;
 }
 
-.contrib-name {
+.contrib-title h3 {
   font-size: var(--fs-title);
   font-weight: 650;
   line-height: 1.3;
-  color: var(--text-primary);
-  word-break: break-word;
 }
 
-.contrib-role {
+.contrib-title span, .commit-count {
   font-size: var(--fs-meta);
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.contrib-desc {
-  margin-top: 4px;
-  font-size: var(--fs-body);
-  color: var(--text-secondary);
-  line-height: 1.55;
-}
-
-.contrib-trailing {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.contrib-more {
-  padding: 14px 24px;
-  font-size: var(--fs-meta);
-  font-weight: 500;
   color: var(--text-secondary);
 }
 
-.contrib-more:hover {
-  color: var(--text-primary);
+.contrib-row p {
+  grid-area: 2 / 2;
+  color: var(--text-secondary);
 }
 
-@media (max-width: 640px) {
+.commit-count {
+  grid-area: 1 / 3 / 3;
+  text-align: end;
+}
+
+.commit-count strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+@media (max-width: 680px) {
+  .contrib-head .more-link {
+    top: 2px;
+  }
+  .contrib-list {
+    --inset: 16px;
+    --gap: 12px;
+    --icon: 40px;
+  }
+
   .contrib-row {
-    align-items: flex-start;
-    padding: 16px 20px;
+    grid-template-columns: var(--icon) minmax(0, 1fr) auto;
+    padding-block: 16px;
+    row-gap: 10px;
   }
 
-  .contrib-more {
-    align-items: center;
-    padding: 14px 20px;
+  .app-icon, .commit-count {
+    grid-row: 1;
   }
 
-  .contrib-trailing {
-    padding-top: 3px;
-    gap: 8px;
+  .contrib-title {
+    flex-direction: column;
+  }
+
+  .contrib-row p {
+    grid-column: 1 / 3;
+    font-size: 0.875rem;
+  }
+
+  .external-arrow {
+    grid-area: 2 / 3;
+    justify-self: end;
+  }
+
+  .contrib-row + .contrib-row::before {
+    inset-inline-start: var(--inset);
+  }
+
+  .commit-count strong {
+    font-size: var(--fs-title);
   }
 }
 </style>

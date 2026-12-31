@@ -1,0 +1,8 @@
+<!-- Copyright (C) 2023-2026 HyperCeiler Contributions. AGPL-3.0-or-later, see AGPL-3.0.
+Converted from Android XML to SVG, 2026-12-31. Source in LICENSE. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="72 72 288 288" fill="white">
+  <rect width="432" height="432" fill="#FC5B8D"/>
+  <path d="M141.7,165.99L196.19,140.58A23.19,23.19 110,0 1,227 151.79L252.45,206.36A23.19,23.19 110,0 1,241.23 237.18L186.75,262.59A23.19,23.19 110,0 1,155.93 251.37L130.48,196.8A23.19,23.19 110,0 1,141.7 165.99z"/>
+  <path d="M265.33,191.94a52.8,52.8 0,1 1,-63.62 83.72" fill="none" stroke="white" stroke-width="21" stroke-linecap="round"/>
+  <path d="M268.8,152.54m-13.66,0a13.66,13.66 0,1 1,27.32 0a13.66,13.66 0,1 1,-27.32 0"/>
+</svg>

@@ -194,11 +194,11 @@
         <div class="ecosystem-head">
           <h3>{{ copy.ecosystem.title }}</h3>
           <a
-            class="action-link"
+            class="action-link more-link"
             href="https://github.com/YuKongA/awesome-miuix#applications"
             target="_blank"
             rel="noopener noreferrer"
-            :aria-label="`${copy.ecosystem.more} · Awesome Miuix`"
+            :aria-label="copy.ecosystem.moreLabel"
           >
             {{ copy.ecosystem.more }}
             <MiuixIcon :icon="ChevronForward" weight="medium" :size="14" />
@@ -211,17 +211,15 @@
             :href="app.href"
             target="_blank"
             rel="noopener noreferrer"
-            class="surface-card eco-card"
+            class="surface-card surface-link eco-card"
           >
-            <img class="eco-icon" :src="`/apps/${app.name}.svg`" alt="" width="48" height="48" />
+            <img class="app-icon" :src="`/apps/${app.name}.svg`" alt="" width="48" height="48" />
             <div class="eco-content">
               <span class="eco-name">{{ app.name }}</span>
               <span class="eco-author">@{{ app.author }}</span>
               <p class="eco-desc">{{ app.desc }}</p>
             </div>
-            <svg class="eco-link" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M3 13 13 3M4 3h9v9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+            <ExternalArrow />
           </a>
         </div>
       </div>
@@ -244,6 +242,7 @@ import {
   Search,
   Settings,
 } from 'miuix-vue/icons'
+import ExternalArrow from './ExternalArrow.vue'
 import StarCount from './StarCount.vue'
 
 defineProps({
@@ -717,7 +716,7 @@ const renderedSymbols = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: -9px -6px 7px 4px;
+  margin: -9px 0 7px 4px;
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.4;
@@ -726,18 +725,6 @@ const renderedSymbols = computed(() => {
 
 .ecosystem-head h3 {
   font: inherit;
-}
-
-.ecosystem-head .action-link {
-  min-height: 32px;
-  font-size: inherit;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ecosystem-head .action-link:hover {
-    color: var(--accent);
-    background: none;
-  }
 }
 
 .ecosystem-grid {
@@ -753,12 +740,6 @@ const renderedSymbols = computed(() => {
   align-items: start;
   gap: 16px;
   padding: 20px;
-}
-
-.eco-icon {
-  border-radius: 25%;
-  outline: 1px solid var(--border-subtle);
-  outline-offset: -1px;
 }
 
 .eco-content {
@@ -785,20 +766,8 @@ const renderedSymbols = computed(() => {
   line-height: 1.5;
 }
 
-.eco-link {
+.eco-card .external-arrow {
   grid-area: 1 / 2;
-  color: var(--text-secondary);
-  transition: transform 0.18s ease-out;
-}
-
-@media (hover: hover) {
-  .eco-card:hover {
-    background-color: color-mix(in srgb, var(--surface-card) 95%, var(--text-primary));
-  }
-
-  .eco-card:hover .eco-link {
-    transform: translate(2px, -2px);
-  }
 }
 
 @media (max-width: 960px) {
@@ -829,7 +798,7 @@ const renderedSymbols = computed(() => {
     padding: 16px;
   }
 
-  .eco-content, .eco-link {
+  .eco-content, .eco-card .external-arrow {
     grid-area: auto;
   }
 

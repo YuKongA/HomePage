@@ -8,11 +8,6 @@ const STAR_REPOS = [
   'compose-miuix-ui/miuix-skills',
   'YuKongA/Font_Weight_Test-KMP',
   'YuKongA/oplus-connect',
-  'YuKongA/payload_extract_gui',
-  'YuKongA/miuix-vue',
-  'tiann/KernelSU',
-  'LSPosed/LSPrivilege',
-  'ReChronoRain/HyperCeiler',
 ]
 
 const COMMIT_REPOS = [

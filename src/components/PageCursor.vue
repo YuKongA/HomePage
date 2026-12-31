@@ -169,7 +169,7 @@ function draw() {
     return follow(rail ? size.rail : size.normal)
   }
   if (!wantsHover(control)) return follow()
-  if (control.matches('.hud-header-toggle, .project-primary-link')) return follow(size.link)
+  if (control.matches('.hud-header-toggle, .surface-link')) return follow(size.link)
 
   const rect = control.getBoundingClientRect()
   const card = magnet?.control === control ? magnet.card : control.closest('.hud-card, .hero-identity')

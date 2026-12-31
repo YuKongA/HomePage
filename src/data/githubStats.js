@@ -5,19 +5,13 @@ export function formatStars(count) {
   return `${k.endsWith('.0') ? k.slice(0, -2) : k}k`
 }
 
-export function formatContributionRole(roleLabel, commits, lang) {
-  if (!roleLabel || typeof commits !== 'number' || commits <= 0) return null
-  if (lang === 'zh') return `${roleLabel} · ${commits} 次提交`
-  return `${roleLabel} · ${commits} ${commits === 1 ? 'commit' : 'commits'}`
-}
-
 function extractRepoSlug(url) {
   if (typeof url !== 'string') return ''
   const match = url.match(/github\.com\/([^/]+\/[^/?#]+)/i)
   return match ? match[1].replace(/\.git$/i, '') : ''
 }
 
-export function mergeLiveStats(baseCopy, liveStats, lang) {
+export function mergeLiveStats(baseCopy, liveStats) {
   if (!liveStats) return baseCopy
   const starsMap = liveStats.stars || {}
   const commitsMap = liveStats.commits || {}
@@ -37,15 +31,8 @@ export function mergeLiveStats(baseCopy, liveStats, lang) {
   const contributions = {
     ...baseCopy.contributions,
     items: baseCopy.contributions.items.map((item) => {
-      const slug = item.name || extractRepoSlug(item.href)
-      const nextStars = formatStars(starsMap[slug])
-      const nextRole = formatContributionRole(item.roleLabel, commitsMap[slug], lang)
-      if (!nextStars && !nextRole) return item
-      return {
-        ...item,
-        stars: nextStars || item.stars,
-        role: nextRole || item.role,
-      }
+      const commits = commitsMap[extractRepoSlug(item.href)]
+      return Number.isSafeInteger(commits) && commits > 0 ? { ...item, commits } : item
     }),
   }
 

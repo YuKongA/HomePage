@@ -57,8 +57,7 @@
       class="hero-stage"
       :class="`hero-stage--${atmosphere}`"
       :style="skyStyle"
-      @pointermove="onHeroPointerMove"
-      @pointerleave="onHeroPointerLeave"
+      ref="heroStage"
     >
       <LighthouseScene
         :lit="lighthouseLit"
@@ -206,6 +205,8 @@ const accentColor = ref(sampleDayTheme(initialHour).accent)
 let hasManualAccent = false
 
 // Smooth pointer coordinates (-1..1) driving 3D camera parallax & shared hero plane tilt
+const heroStage = ref(null)
+let clientX = 0, clientY = 0, hasPointer = false
 const pointerX = ref(0)
 const pointerY = ref(0)
 const isScrolled = ref(false)
@@ -311,6 +312,7 @@ const tickCycle = (now) => {
 
 const onSceneVisibility = (visible) => {
   sceneVisible = visible
+  updateHeroPointer()
   if (!visible) {
     cancelAnimationFrame(cycleRaf)
     cycleRaf = 0
@@ -362,20 +364,36 @@ const setAccentColor = (hex) => {
   applyAccentCss(hex)
 }
 
-const onHeroPointerMove = (e) => {
-  if (e.pointerType === 'touch') return
-  const rect = e.currentTarget.getBoundingClientRect()
-  pointerX.value = ((e.clientX - rect.left) / rect.width) * 2 - 1
-  pointerY.value = ((e.clientY - rect.top) / rect.height) * 2 - 1
-}
-
-const onHeroPointerLeave = () => {
+// Fixed navigation and the scrollbar cover the scene without belonging to it.
+const updateHeroPointer = () => {
+  if (hasPointer && sceneVisible) {
+    const rect = heroStage.value.getBoundingClientRect()
+    if (clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom) {
+      pointerX.value = ((clientX - rect.left) / rect.width) * 2 - 1
+      pointerY.value = ((clientY - rect.top) / rect.height) * 2 - 1
+      return
+    }
+  }
   pointerX.value = 0
   pointerY.value = 0
 }
 
+const onPointerMove = (e) => {
+  if (e.pointerType === 'touch') return
+  clientX = e.clientX
+  clientY = e.clientY
+  hasPointer = true
+  if (sceneVisible) updateHeroPointer()
+}
+
+const onPointerLeave = () => {
+  hasPointer = false
+  updateHeroPointer()
+}
+
 const onScroll = () => {
   const y = window.scrollY
+  if (hasPointer && sceneVisible) updateHeroPointer()
   isScrolled.value = y > 64
 
   // Use viewport-relative getBoundingClientRect().top so offsetParent (<main>) doesn't skew positions
@@ -414,6 +432,7 @@ if (iosWebKit) {
 }
 
 const onResize = () => {
+  if (hasPointer && sceneVisible) updateHeroPointer()
   updateNavPill(false)
   if (iosWebKit) {
     // Unlike innerHeight this does not change as the address bar retracts.
@@ -424,6 +443,9 @@ const onResize = () => {
 onMounted(() => {
   applyDynamicThemeForHour(sceneHour.value)
   onResize()
+  document.documentElement.addEventListener('pointermove', onPointerMove, { passive: true })
+  document.documentElement.addEventListener('pointerleave', onPointerLeave)
+  window.addEventListener('blur', onPointerLeave)
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
   if (navLinksRef.value && typeof ResizeObserver !== 'undefined') {
@@ -444,6 +466,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopCycle()
   if (clockTimer) clearInterval(clockTimer)
+  document.documentElement.removeEventListener('pointermove', onPointerMove)
+  document.documentElement.removeEventListener('pointerleave', onPointerLeave)
+  window.removeEventListener('blur', onPointerLeave)
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onResize)
   navResizeObserver?.disconnect()

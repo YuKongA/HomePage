@@ -108,7 +108,7 @@ export const content = {
         sliderLabel: '阻尼滑块',
       },
       corners: {
-        title: '连续平滑圆角',
+        title: '平滑圆角',
         desc: '贴合视觉曲率的平滑过渡，消除生硬折角',
       },
       symbols: {
@@ -218,7 +218,7 @@ export const content = {
         sliderLabel: 'Damped Slider',
       },
       corners: {
-        title: 'Continuous Corners',
+        title: 'Smooth Corners',
         desc: 'Smooth optical curvature without harsh corner transitions',
       },
       symbols: {

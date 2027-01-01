@@ -290,7 +290,7 @@ img {
   font-size: 0.875rem;
 }
 
-.more-link, .project-source {
+.more-link, .project-live {
   transition: color 0.18s ease, background-color 0.18s ease, transform 0.15s ease-out;
 }
 
@@ -331,7 +331,7 @@ img {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .more-link:active, .project-source:active {
+  .more-link:active, .project-live:active {
     transform: scale(0.97);
   }
 }

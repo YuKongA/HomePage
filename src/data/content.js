@@ -26,7 +26,6 @@ const projects = [
   },
   {
     id: 'font-weight-test', name: 'Font Weight Test', tag: 'Kotlin Multiplatform', stars: '63',
-    live: 'https://font.yukonga.top/',
     repo: 'https://github.com/YuKongA/Font_Weight_Test-KMP', icon: '/projects/font-weight-test.svg',
     zh: '跨平台测试字体字重与 Unicode 字符显示',
     en: 'Compare font weights and Unicode characters across platforms.',
@@ -151,7 +150,6 @@ export const content = {
     },
     projects: {
       title: '个人项目',
-      viewRepo: '查看源码',
       open: '在线使用',
       items: projects.map(({ zh, en, ...item }) => ({ ...item, desc: zh })),
     },
@@ -262,7 +260,6 @@ export const content = {
     },
     projects: {
       title: 'Projects',
-      viewRepo: 'View source',
       open: 'Open site',
       items: projects.map(({ zh, en, ...item }) => ({ ...item, desc: en })),
     },

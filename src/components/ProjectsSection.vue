@@ -39,11 +39,11 @@
             <div class="project-identity">
               <h3>
                 <a
-                  :href="item.live || item.repo"
+                  :href="item.repo"
                   class="surface-link project-primary"
                   target="_blank"
                   rel="noopener noreferrer"
-                  :aria-label="`${item.name} · ${item.live ? copy.open : 'GitHub'}`"
+                  :aria-label="`${item.name} · GitHub`"
                 >{{ item.name }}</a>
               </h3>
               <span class="project-meta">{{ item.tag }}</span>
@@ -56,14 +56,14 @@
             <StarCount :count="item.stars" />
             <a
               v-if="item.live"
-              :href="item.repo"
-              class="action-link project-source"
+              :href="item.live"
+              class="action-link project-live"
               target="_blank"
               rel="noopener noreferrer"
-              :aria-label="`${copy.viewRepo} · ${item.name}`"
-            >{{ copy.viewRepo }}</a>
+              :aria-label="`${copy.open} · ${item.name}`"
+            >{{ copy.open }}</a>
             <span class="project-destination" aria-hidden="true">
-              {{ item.live ? copy.open : 'GitHub' }}
+              GitHub
               <ExternalArrow />
             </span>
           </div>
@@ -215,20 +215,17 @@ defineProps({ copy: { type: Object, required: true } })
   margin-inline-end: auto;
 }
 
-.project-source {
+.project-live {
   position: relative;
   z-index: 2;
   min-height: 32px;
   padding-inline: 6px;
+  color: var(--link-ink);
 }
 
 .project-destination {
   gap: 5px;
   font-weight: 500;
-}
-
-.project-source + .project-destination {
-  color: var(--link-ink);
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

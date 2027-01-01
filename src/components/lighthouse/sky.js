@@ -11,7 +11,7 @@ import { createBeamHelpers } from './lights.js'
 export function createSky(uniforms, skyAtlas) {
   const eye = uniform(origin)
   const {
-    time, day, night, dawn, light, sunVis, moonVis, sunRadius, moonRadius,
+    time, day, night, dawn, dusk, light, sunVis, moonVis, sunRadius, moonRadius,
     sunPos, moonPos, keyColor, mist, lantern,
   } = uniforms
   const { beamAxis, beamWidth, beamAt } = createBeamHelpers(uniforms)
@@ -53,24 +53,29 @@ export function createSky(uniforms, skyAtlas) {
   })
 
   const cloudLight = Fn(([sky, layer, weight, halo, h]) => {
-    const top = layer.g
-    const bottom = layer.b
-    const core = layer.a
-    const fringe = float(1.0).sub(core.mul(0.72))
-    const duskTint = mix(vec3(0.94, 0.66, 0.76), vec3(0.57, 0.49, 0.71), smoothstep(0.06, 0.30, h))
-      .add(vec3(0.105, 0.087, 0.031).mul(bottom).mul(float(0.45).add(halo)))
-      .add(keyColor.mul(fringe).mul(halo).mul(0.08))
-      .sub(core.mul(0.041))
-    const moonTint = vec3(0.154, 0.211, 0.37)
-      .add(keyColor.mul(top.mul(0.055).add(halo.mul(float(0.19).add(fringe.mul(0.09))))))
-      .sub(core.mul(0.036))
-    const daylight = vec3(0.88, 0.935, 0.99)
-      .add(top.mul(0.096))
-      .add(keyColor.mul(fringe).mul(halo).mul(0.10))
-      .sub(vec3(0.104, 0.071, 0.025).mul(bottom).mul(core))
-    const tint = mix(mix(duskTint, moonTint, night), daylight, day)
-      .add(dawn.mul(vec3(-0.05, 0.075, 0.107)))
-    return mix(sky, tint, weight.mul(layer.r))
+    const alpha = weight.mul(layer.r)
+    const out = sky.toVar()
+    If(alpha.greaterThan(0.0), () => {
+      const top = layer.g
+      const bottom = layer.b
+      const core = layer.a
+      const fringe = float(1.0).sub(core.mul(0.72))
+      const duskTint = mix(vec3(0.94, 0.66, 0.76), vec3(0.57, 0.49, 0.71), smoothstep(0.06, 0.30, h))
+        .add(vec3(0.105, 0.087, 0.031).mul(bottom).mul(float(0.45).add(halo)))
+        .add(keyColor.mul(fringe).mul(halo).mul(0.08))
+        .sub(core.mul(0.041))
+      const moonTint = vec3(0.154, 0.211, 0.37)
+        .add(keyColor.mul(top.mul(0.055).add(halo.mul(float(0.19).add(fringe.mul(0.09))))))
+        .sub(core.mul(0.036))
+      const daylight = vec3(0.88, 0.935, 0.99)
+        .add(top.mul(0.096))
+        .add(keyColor.mul(fringe).mul(halo).mul(0.10))
+        .sub(vec3(0.104, 0.071, 0.025).mul(bottom).mul(core))
+      const tint = mix(mix(duskTint, moonTint, night), daylight, day)
+        .add(dawn.mul(vec3(-0.05, 0.075, 0.107)))
+      out.assign(mix(sky, tint, alpha))
+    })
+    return out
   })
 
   const stars = Fn(([grid, px]) => {
@@ -146,7 +151,6 @@ export function createSky(uniforms, skyAtlas) {
 
     // Silver upper air and a narrow apricot horizon, rather than evening rose.
     c.addAssign(dawn.mul(mix(vec3(-0.036, 0.115, 0.081), vec3(0.022, 0.127, 0.146), smoothstep(0.01, 0.26, h))))
-    const dusk = float(1.0).sub(night).sub(day)
     const horizon = float(1.0).sub(smoothstep(0.02, 0.164, p.y))
     c.assign(mix(c, mist.add(vec3(0.28, 0.15, 0.09).mul(dusk).mul(sunHalo)), horizon.mul(0.15)))
     c.addAssign(keyColor.mul(float(0.11).add(day.mul(0.09))).mul(exp(sunAngle.mul(-22.0))).mul(sunVis))

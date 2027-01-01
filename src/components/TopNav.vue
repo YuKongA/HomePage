@@ -45,6 +45,9 @@
           popovertarget="lighthouse-settings"
           :aria-label="settingsLabel"
           :title="settingsLabel"
+          @pointerenter="emit('settings-intent')"
+          @pointerdown="emit('settings-intent')"
+          @focusin="emit('settings-intent')"
         >
           <AppIcon :icon="Tune" :size="22" />
         </button>
@@ -84,7 +87,7 @@ const props = defineProps({
   lang: { type: String, required: true },
 })
 
-const emit = defineEmits(['toggle-lang', 'reset-active', 'settings-visibility'])
+const emit = defineEmits(['toggle-lang', 'reset-active', 'settings-visibility', 'settings-intent'])
 
 const settingsLabel = computed(() => props.lang === 'zh' ? '灯塔设置' : 'Lighthouse settings')
 const languageLabel = computed(() => props.lang === 'zh' ? 'Switch to English' : '切换为中文')

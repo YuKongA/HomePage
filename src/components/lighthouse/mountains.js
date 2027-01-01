@@ -150,7 +150,7 @@ export function createMountains(uniforms) {
   const terrain = batch(), mirror = batch()
   ranges.forEach((range, band) => buildRange(range, band, terrain.quad, mirror.quad))
 
-  const { day, night, dawn, sun, mist, keyColor } = uniforms
+  const { day, night, dawn, dusk, sun, sunSlope, mist, keyColor } = uniforms
   const originAttr = attribute('origin', 'vec3')
   const extentAttr = attribute('extent', 'vec3')
   const slopeAttr = attribute('slope', 'vec4')
@@ -175,8 +175,7 @@ export function createMountains(uniforms) {
   material.fragmentNode = Fn(() => {
     const ray = vWorld.sub(cameraPosition)
     const range = vRelief.z
-    const dusk = float(1.0).sub(night).sub(day)
-    const facing = exp(abs(ray.x.div(ray.z).sub(sun.x.div(sun.z))).mul(-5.2))
+    const facing = exp(abs(ray.x.div(ray.z).sub(sunSlope)).mul(-5.2))
     const basin = float(1.0).sub(smoothstep(0.2, 6.5, vWorld.y))
     let color = mix(vec3(0.75, 0.47, 0.57), vec3(0.255, 0.27, 0.412), range)
     color = color.add(facing.mul(vec3(0.225, 0.115, 0.079)).mul(float(0.25).add(basin.mul(0.75))))

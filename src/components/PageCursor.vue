@@ -15,7 +15,7 @@ const tracks = '[role="slider"], [role="scrollbar"]'
 const native = 'input, textarea, select, [contenteditable], :disabled, [aria-disabled="true"], [popover]'
 const motion = { snap: 180, dwell: 75, gap: 150, slop: 10, maxGap: 10, sweepSpeed: 1 } // ms, px, px/ms
 const size = { normal: 32, link: 40, rail: 16, maxWidth: 300, maxHeight: 64 }
-const pointer = { x: 0, y: 0, time: 0, sweeping: false }
+const pointer = { x: 0, y: 0, time: 0, sweeping: false, target: null }
 const hover = { target: null, x: 0, y: 0, timer: 0 }
 const transitions = ['transitionrun', 'transitionend', 'transitioncancel']
 let listeners, observer, parallaxObserver, pressedTrack, magnet, morph
@@ -124,6 +124,7 @@ function hide() {
   unwatch()
   pointer.time = frame = 0
   pointer.sweeping = false
+  pointer.target = null
   pressedId = pressedTrack = morph = null
   ring.value.hidden = true
   ring.value.classList.remove('snapped', 'morphing', 'rail', 'faded')
@@ -161,7 +162,9 @@ function follow(diameter = size.normal) {
 
 function draw() {
   frame = 0
-  const hit = pressedTrack || document.elementFromPoint(pointer.x, pointer.y)
+  // Reuse the pointer event's target on live mouse motion; fall back to
+  // elementFromPoint after scroll/resize when the DOM moves under a still cursor.
+  const hit = pressedTrack || (pointer.target?.isConnected ? pointer.target : document.elementFromPoint(pointer.x, pointer.y))
   if (!hit?.isConnected || hit.closest(native)) return hide()
   const track = hit.closest(tracks)
   const rail = !!track?.matches('[role="scrollbar"]')
@@ -198,6 +201,7 @@ function move(event) {
   }
   if (!event.buttons) pressedId = pressedTrack = null
   const { clientX: x, clientY: y, timeStamp } = event
+  pointer.target = event.target instanceof Element ? event.target : null
   if (!pointer.time || x !== pointer.x || y !== pointer.y) {
     const elapsed = timeStamp - pointer.time
     pointer.sweeping = pointer.time > 0 && elapsed > 0 &&
@@ -211,6 +215,7 @@ function move(event) {
 }
 
 function refresh() {
+  pointer.target = null
   if (!ring.value.hidden) schedule()
 }
 
@@ -265,6 +270,7 @@ html.dot-cursor #page :is(a[href], button, [role="switch"], [role="slider"]) {
   left: 0;
   pointer-events: none;
   z-index: 1000;
+  contain: layout style;
   transition-property: translate, width, height, border-radius, opacity;
   transition-duration: 90ms, var(--snap-duration), var(--snap-duration), var(--snap-duration), 120ms;
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);

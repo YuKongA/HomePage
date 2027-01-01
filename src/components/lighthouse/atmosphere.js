@@ -82,6 +82,10 @@ export function createAtmosphere(initial) {
     keyColor: uniform(new THREE.Color()),
     mist: uniform(new THREE.Color()),
     moonRadius: uniform(presets.night.radius),
+    dusk: uniform(0),
+    sunSlope: uniform(0),
+    sunPosSlope: uniform(0),
+    moonPosSlope: uniform(0),
   }
   for (const name of scalars) uniforms[name] = uniform(0)
   const target = {
@@ -128,6 +132,10 @@ export function createAtmosphere(initial) {
     moonPos.value.lerp(target.moonPos, blend).normalize()
     keyColor.value.lerp(target.keyColor, blend)
     mist.value.lerp(target.mist, blend)
+    uniforms.dusk.value = 1 - uniforms.day.value - uniforms.night.value
+    uniforms.sunSlope.value = sun.value.x / sun.value.z
+    uniforms.sunPosSlope.value = sunPos.value.x / sunPos.value.z
+    uniforms.moonPosSlope.value = moonPos.value.x / moonPos.value.z
     settled = blend === 1 || (remaining < .0001 && sunPos.value.distanceToSquared(target.sunPos) < 1e-9 &&
       moonPos.value.distanceToSquared(target.moonPos) < 1e-9 && sun.value.distanceToSquared(target.sun) < 1e-9)
   }

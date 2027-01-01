@@ -8,11 +8,13 @@
       :active-section="activeSection"
       :lang="lang"
       @toggle-lang="toggleLang"
+      @settings-intent="hudReady = true"
       @settings-visibility="onSettingsVisibility"
       @reset-active="activeSection = ''"
     >
       <template #settings>
         <MiuixHudPanel
+          v-if="hudReady"
           v-model:lit="lighthouseLit"
           v-model:brightness="lighthouseBrightness"
           :default-brightness="DEFAULT_BRIGHTNESS"
@@ -112,7 +114,6 @@ import { DEFAULT_BRIGHTNESS, useDayCycle } from './composables/useDayCycle.js'
 import AppIcon from './components/AppIcon.vue'
 import TopNav from './components/TopNav.vue'
 import LighthouseScene from './components/LighthouseScene.vue'
-import MiuixHudPanel from './components/MiuixHudPanel.vue'
 import ProjectsSection from './components/ProjectsSection.vue'
 import ContributionsSection from './components/ContributionsSection.vue'
 import FooterSection from './components/FooterSection.vue'
@@ -134,6 +135,7 @@ const miuixSection = ref(null)
 const topNavRef = ref(null)
 const isScrolled = ref(false)
 const activeSection = ref('')
+const hudReady = ref(false)
 const showcaseReady = ref(Boolean(window.location.hash && window.location.hash !== '#top'))
 
 let sceneVisible = false
@@ -189,6 +191,7 @@ const {
 } = useDayCycle()
 
 const MiuixShowcase = defineAsyncComponent(() => import('./components/MiuixShowcase.vue'))
+const MiuixHudPanel = defineAsyncComponent(() => import('./components/MiuixHudPanel.vue'))
 
 function onSceneVisibility(visible) {
   sceneVisible = visible
@@ -197,6 +200,7 @@ function onSceneVisibility(visible) {
 }
 
 function onSettingsVisibility(visible) {
+  if (visible) hudReady.value = true
   settingsVisible = visible
   setCycleVisible(sceneVisible || settingsVisible)
 }

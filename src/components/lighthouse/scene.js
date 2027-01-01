@@ -25,7 +25,7 @@ const rot2 = (v, c, s) => vec2(c.mul(v.x).add(s.mul(v.y)), s.negate().mul(v.x).a
 // Keep the same RGB values in the reflection texture as on the canvas.
 function shorelineMaterial(uniforms, surfaceAtlas) {
   const {
-    time, tenderPose, night, day, dawn, sun, keyColor, mist,
+    time, tenderPose, night, day, dawn, dusk, sun, sunSlope, keyColor, mist,
     shadowDepth, lightMatrix, shadowTexel,
   } = uniforms
   const shadowAt = createShadowAt(shadowDepth, lightMatrix, shadowTexel)
@@ -229,8 +229,7 @@ function shorelineMaterial(uniforms, surfaceAtlas) {
 
     const ray = vWorld.sub(cameraPosition)
     const depth = ray.z.negate()
-    const dusk = float(1.0).sub(night).sub(day)
-    const alignment = exp(abs(ray.x.div(depth).add(sun.x.div(sun.z))).mul(-5.2))
+    const alignment = exp(abs(ray.x.div(depth).add(sunSlope)).mul(-5.2))
     const fog = smoothstep(18.0, 61.0, depth).mul(float(0.77).add(dawn.mul(0.06))).toVar()
     If(vSurface.equal(5.0), () => { fog.mulAssign(float(1.0).sub(day.mul(0.17))) })
     If(vSurface.equal(4.0), () => { fog.mulAssign(0.67) })
@@ -378,17 +377,10 @@ function moveTender(pose, t) {
 
 export async function createScene(canvas, props, onDeviceLost) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false, stencil: false })
-  try {
-    await renderer.init()
-  } catch (error) {
-    try { renderer.dispose() } catch {}
-    throw error
-  }
-  // Output display-referred RGB directly (no tone mapping or extra sRGB copy pass).
-  renderer.outputColorSpace = THREE.LinearSRGBColorSpace
-  renderer.toneMapping = THREE.NoToneMapping
-  renderer.setClearColor(0, 0)
+  const initPromise = renderer.init()
 
+  // Build pure-JS geometry, procedural atlases, and TSL node graphs while the
+  // browser asynchronously acquires the GPU adapter and device.
   const scene = new THREE.Scene()
   const view = createView()
   const atmosphere = createAtmosphere(props.hour ?? props.atmosphere)
@@ -423,7 +415,7 @@ export async function createScene(canvas, props, onDeviceLost) {
   const birds = createVoxelBirds(uniforms)
   const fireflies = createVoxelFireflies(uniforms)
   const title = createWordmark(props.heading, uniforms)
-  scene.add(shore, tower, ...mountains, water, sky, createGlazing(uniforms), effects, birds, fireflies, title.mesh)
+  scene.add(shore, tower, ...mountains, ...water, sky, createGlazing(uniforms), effects, birds, fireflies, title.mesh)
   // The static tower shares the coast shader and its light-space depth pass.
   for (const mesh of [shore, tower]) {
     mesh.layers.enable(1)
@@ -434,8 +426,48 @@ export async function createScene(canvas, props, onDeviceLost) {
   let pointerX = 0, pointerY = 0
   let pixelWidth, pixelHeight, profile, renderScale
   let mirrorYaw = 0, mirrorPitch = 0, nextMirror = 0
-  let canTime = renderer.hasFeature('timestamp-query')
+  let canTime = false
   let timing = false, nextSample = 0
+
+  function restore() {
+    shadows.invalidate()
+    nextMirror = 0
+  }
+
+  function dispose() {
+    disposed = true
+    mirrorMaterial.dispose()
+    title.dispose()
+    skyAtlas.dispose()
+    surfaceAtlas.dispose()
+    pierVisibility.dispose()
+    coastMap.dispose()
+    for (const mesh of scene.children) {
+      mesh.geometry.dispose()
+      if (mesh !== tower && mesh !== mountains[1]) mesh.material.dispose()
+    }
+    canvas.removeEventListener('webglcontextrestored', restore)
+    shadows.dispose()
+    reflection.dispose()
+    try { renderer.dispose() } catch {}
+  }
+
+  try {
+    await initPromise
+  } catch (error) {
+    dispose()
+    throw error
+  }
+  // Output display-referred RGB directly (no tone mapping or extra sRGB copy pass).
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+  renderer.toneMapping = THREE.NoToneMapping
+  renderer.setClearColor(0, 0)
+  canTime = renderer.hasFeature('timestamp-query')
+
+  // Precompile main-pass pipelines asynchronously so the first draw does not stall the main thread.
+  try {
+    await renderer.compileAsync(scene, view.camera)
+  } catch {}
 
   function applyBudget(scale) {
     profile = budget.effects
@@ -462,10 +494,6 @@ export async function createScene(canvas, props, onDeviceLost) {
     title.fit(view.camera, x, y, width, height)
   }
 
-  function restore() {
-    shadows.invalidate()
-    nextMirror = 0
-  }
   canvas.addEventListener('webglcontextrestored', restore)
   renderer.onDeviceLost = (info) => {
     if (disposed || info?.reason === 'destroyed') return
@@ -529,24 +557,6 @@ export async function createScene(canvas, props, onDeviceLost) {
       })
       renderer.backend.trackTimestamp = false
     }
-  }
-
-  function dispose() {
-    disposed = true
-    mirrorMaterial.dispose()
-    title.dispose()
-    skyAtlas.dispose()
-    surfaceAtlas.dispose()
-    pierVisibility.dispose()
-    coastMap.dispose()
-    for (const mesh of scene.children) {
-      mesh.geometry.dispose()
-      if (mesh !== tower && mesh !== mountains[1]) mesh.material.dispose()
-    }
-    canvas.removeEventListener('webglcontextrestored', restore)
-    shadows.dispose()
-    reflection.dispose()
-    renderer.dispose()
   }
 
   return { resize, fitHeading, render, budget, dispose }

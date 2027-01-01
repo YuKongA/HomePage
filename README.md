@@ -1,6 +1,6 @@
 # HomePage
 
-[www.yukonga.top](https://www.yukonga.top) — YuKongA 的个人主页
+[www.yukonga.top](https://www.yukonga.top) — YuKongA 的个人主页。
 
 <p>
   <img src=".github/preview-light.webp" alt="HomePage daytime preview" width="32.5%" />
@@ -8,14 +8,15 @@
   <img src=".github/preview-dark.webp" alt="HomePage night preview" width="32.5%" />
 </p>
 
-## 架构
+## 功能与结构
 
-- **前端（`src/`）**：Vue 3 + Vite 8（内置 Lightning CSS），使用 [miuix-vue](https://github.com/YuKongA/miuix-vue) 构建界面，Three.js（WebGL2）渲染随本地时间 24 小时变化的灯塔场景（不支持 WebGL2 时回退至 `public/bay/` 静态图）。
-- **数据（`api/stats.js`）**：Vercel Serverless Function，按小时边缘缓存 GitHub Stars 与提交数；前端先渲染 `src/data/content.js` 中的静态默认值，接口返回后静默更新。
+- **页面（`src/`）**：Vue 3 + Vite 8，支持中英双语切换、随时间变化的明暗主题与自定义强调色。
+- **灯塔场景（`src/components/lighthouse/`）**：Three.js 实时渲染的体素海湾与灯塔，支持时间调节、24 小时循环与灯光控制。
+- **统计接口（`api/stats.js`）**：Vercel Serverless Function，拉取 GitHub 仓库 Stars 与提交数。
 
 ## 开发
 
-需要 Node.js `>= 20.19` 或 `>= 22.12`（Vite 8 要求）。
+需要 Node.js `>= 20.19` 或 `>= 22.12`。
 
 ```bash
 npm install
@@ -23,18 +24,20 @@ npm run dev
 npm run build
 ```
 
-本地 `npm run dev` 不启动 Vercel Function，页面会自动使用静态数据。
+运行测试：
+
+```bash
+node --test src/components/lighthouse/quality.test.js
+```
 
 ## 部署
 
-直接导入到 Vercel 即可，无需额外配置。
+导入至 Vercel 即可。可选环境变量：
 
-可选环境变量：
-
-| 变量 | 说明 | 最小权限 |
+| 变量 | 用途 | 权限 |
 | --- | --- | --- |
-| `GITHUB_TOKEN` | 用单次 GraphQL 批量查询 Stars 并使用账号独立 5,000 次/小时限额；未配置时降级为匿名 REST（共享 IP 60 次/小时） | Fine-grained PAT，`Public Repositories (read-only)`，不勾选其他权限 |
+| `GITHUB_TOKEN` / `GH_TOKEN` | 查询 GitHub Stars 与提交数 | Fine-grained PAT，`Public Repositories (read-only)` |
 
 ## License
 
-[MIT](LICENSE)
+代码采用 [MIT](LICENSE) 许可，`public/` 下的第三方资源遵循各自许可（[字体](public/fonts/Ark-Pixel-LICENSE.txt)、[项目图标](public/projects/LICENSE)、[应用图标](public/apps/LICENSE)）。

@@ -30,6 +30,44 @@ test('native 4K includes the bottom bleed; oversized and panoramic buffers are b
   }
 })
 
+test('the top reflection tier refreshes on camera motion and keeps the idle cadence', () => {
+  const { budget } = display()
+  assert.equal(budget.reflectionDue(0, 0, 0, false), true)
+  assert.equal(budget.reflectionDue(1000 / 60, .004, .003, false), false)
+  assert.equal(budget.reflectionDue(1000 / 30, .004, .003, false), true)
+  assert.equal(budget.reflectionDue(50, .024, .003, false), true)
+  assert.equal(budget.reflectionDue(1000 / 15, .025, .003, false), false)
+})
+
+test('reduced reflection tiers cap fast pointer motion and do not bunch after a late draw', () => {
+  const { budget, run } = display()
+  for (const [seconds, hz, rate] of [[4, 30, 15], [2.5, 30, 15], [2.5, 30, 12], [4, 12, 10]]) {
+    run(seconds, hz)
+    assert.equal(budget.effects.mirrorFps, rate)
+    budget.invalidateReflection()
+    const interval = 1000 / rate
+    assert.equal(budget.reflectionDue(0, 0, 0, false), true)
+    for (let now = 1000 / 60; now < interval - .01; now += 1000 / 60) {
+      assert.equal(budget.reflectionDue(now, .12, .018, false), false)
+    }
+    const late = interval + 20
+    assert.equal(budget.reflectionDue(late, -.12, -.018, false), true)
+    assert.equal(budget.reflectionDue(late + interval - 20, .12, .018, false), false)
+    assert.equal(budget.reflectionDue(late + interval, .12, .018, false), true)
+  }
+})
+
+test('still frames and invalidated reflection targets refresh immediately at low quality', () => {
+  const { budget, run } = display()
+  run(4, 12)
+  assert.equal(budget.effects.mirrorFps, 10)
+  assert.equal(budget.reflectionDue(100, 0, 0, false), true)
+  assert.equal(budget.reflectionDue(110, 0, 0, true), true)
+  assert.equal(budget.reflectionDue(120, .1, 0, false), false)
+  budget.invalidateReflection()
+  assert.equal(budget.reflectionDue(120, 0, 0, false), true)
+})
+
 test('fast displays do not exceed 60 draws/s or punish deliberate skips', () => {
   for (const hz of [60, 90, 120, 144, 165]) {
     const { budget, run } = display()

@@ -23,6 +23,26 @@ export function createFrameBudget() {
   let deadline = 0, previous = null, warmUntil = 0
   let draws = 0, ticks = 0, elapsed = 0, gpuTotal = 0, gpuSamples = 0
   let slow = 0, fast = 0, lastUpgrade = -Infinity, retryAt = 0
+  let mirrorYaw = 0, mirrorPitch = 0, nextMirror = -Infinity
+
+  function invalidateReflection() {
+    nextMirror = -Infinity
+  }
+
+  function reflectionDue(now, yaw, pitch, still) {
+    const interval = 1000 / effects[detail].mirrorFps
+    // Only the highest tier can spend an extra pass on a large camera change.
+    const moved = detail === 0 && Math.abs(yaw - mirrorYaw) + Math.abs(pitch - mirrorPitch) > 0.012
+    const tolerance = detail === 0 ? 1 : .001
+    if (!still && !moved && now + tolerance < nextMirror) return false
+    mirrorYaw = yaw
+    mirrorPitch = pitch
+    // Preserve phase at full quality. Reduced tiers pace from the actual draw
+    // so a late frame cannot cause two expensive passes to bunch together.
+    nextMirror = detail === 0 && !still && !moved && Math.abs(now - nextMirror) < interval
+      ? nextMirror + interval : now + interval
+    return true
+  }
 
   function clearWindow() {
     draws = ticks = elapsed = gpuTotal = gpuSamples = 0
@@ -143,7 +163,7 @@ export function createFrameBudget() {
   }
 
   return {
-    due, reset, resize, recordGpu,
+    due, reset, resize, recordGpu, reflectionDue, invalidateReflection,
     get frameMs() { return frameMs },
     get gpuMs() { return gpuMs },
     get sampling() { return previous !== null },

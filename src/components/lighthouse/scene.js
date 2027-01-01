@@ -425,14 +425,13 @@ export async function createScene(canvas, props, onDeviceLost) {
   let disposed = false
   let pointerX = 0, pointerY = 0
   let pixelWidth, pixelHeight, profile, renderScale
-  let mirrorYaw = 0, mirrorPitch = 0, nextMirror = 0
   const gpuTimer = new THREE.GPUTimer(renderer)
   let canTime = false
   let timing = false, nextSample = 0
 
   function restore() {
     shadows.invalidate()
-    nextMirror = 0
+    budget.invalidateReflection()
   }
 
   function dispose() {
@@ -479,7 +478,7 @@ export async function createScene(canvas, props, onDeviceLost) {
     if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)
     reflection.setSize(Math.ceil(w * profile.mirror), Math.ceil(h * profile.mirror))
     shadows.resize(profile.shadow)
-    nextMirror = 0
+    budget.invalidateReflection()
   }
 
   function resize(w, h, crop, pw, ph) {
@@ -502,7 +501,7 @@ export async function createScene(canvas, props, onDeviceLost) {
     onDeviceLost?.(info)
   }
 
-  function drawScene(dt, still) {
+  function drawScene(now, dt, still) {
     const t = still ? 0 : uniforms.time.value + dt
     uniforms.time.value = t
     moveTender(uniforms.tenderPose.value, t)
@@ -522,20 +521,13 @@ export async function createScene(canvas, props, onDeviceLost) {
     const pitch = still ? 0 : 0.009 * Math.sin(t * 0.32) + 0.018 * pointerY
     view.orbit(yaw, pitch)
     title.place(view.camera, still)
-    // Only bust the mirror cache on deliberate pointer motion, not subtle idle breathing.
-    const moved = Math.abs(yaw - mirrorYaw) + Math.abs(pitch - mirrorPitch) > 0.012
-    if (still || moved || t + .001 >= nextMirror) {
+    if (budget.reflectionDue(now, yaw, pitch, still)) {
       shore.geometry.instanceCount = mirrorCount
       shore.material = tower.material = mirrorMaterial
       renderer.setRenderTarget(reflection)
       renderer.render(scene, view.mirrored)
       shore.material = tower.material = coastMaterial
       shore.geometry.instanceCount = fullCount
-      mirrorYaw = yaw
-      mirrorPitch = pitch
-      const interval = 1 / profile.mirrorFps
-      nextMirror = !still && !moved && nextMirror > 0 && Math.abs(t - nextMirror) < interval
-        ? nextMirror + interval : t + interval
     }
     renderer.setRenderTarget(null)
     renderer.render(scene, view.camera)
@@ -545,14 +537,14 @@ export async function createScene(canvas, props, onDeviceLost) {
     const scale = still ? 1 : budget.scale
     if (profile !== budget.effects || renderScale !== scale) applyBudget(scale)
     if (!canTime || still || timing || now < nextSample || !budget.sampling) {
-      drawScene(dt, still)
+      drawScene(now, dt, still)
       return
     }
 
     // Sample all passes in this frame without waiting for GPU readback.
     gpuTimer.begin()
     try {
-      drawScene(dt, still)
+      drawScene(now, dt, still)
     } finally {
       timing = true
       nextSample = now + 215

@@ -60,16 +60,21 @@ function lettering() {
   return geometry
 }
 
-function titleMaterial({ time, mist, keyColor, night, day, light, bearing, lantern, sun }) {
+function titleMaterial({ time, mist, keyColor, night, day, dawn, light, bearing, lantern, sun }) {
   const material = new THREE.NodeMaterial()
   const world = varying(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, 'vTitleWorld')
   const normal = attribute('face', 'vec3')
   const incidence = max(dot(normal, sun), 0)
-  const edge = mix(vec3(.24, .32, .46), vec3(.29, .46, .60), day)
+  const height = positionLocal.y.add(.5)
+  const edge = mix(mix(vec3(.25, .28, .44), vec3(.29, .46, .60), day), vec3(.14, .21, .35), night)
+    .add(dawn.mul(vec3(-.02, .08, .08)))
     .add(keyColor.mul(incidence.mul(.22).add(normal.y.mul(.065))))
-  const ivory = mix(vec3(1, .94, .79), vec3(1, 1, .99), day)
-  const paint = varying(select(normal.z.greaterThan(.5), mix(ivory, keyColor, .16), edge))
-  const elevation = varying(positionLocal.y.add(.5))
+  const ivory = mix(mix(vec3(1, .93, .77), vec3(1, 1, .99), day), vec3(.86, .92, 1), night)
+    .add(dawn.mul(vec3(0, .035, .10)))
+  const face = mix(ivory, keyColor, float(.18).sub(height.mul(.05)))
+    .add(vec3(.025, .025, .03).mul(height.sub(.5)))
+  const paint = varying(select(normal.z.greaterThan(.5), face, edge))
+  const elevation = varying(height)
   material.fragmentNode = Fn(() => {
     const drift = world.x.mul(.86).sub(time.mul(.38))
     const bank = sin(drift).mul(.07).add(sin(drift.mul(2.7).add(time.mul(.3))).mul(.035))
@@ -79,7 +84,9 @@ function titleMaterial({ time, mist, keyColor, night, day, light, bearing, lante
     const sweep = smoothstep(.94, .998, dot(toward.xz, bearing))
       .mul(light).mul(float(1).sub(day.mul(.88)))
     const rim = float(1).sub(smoothstep(.05, .28, abs(toward.y)))
-    const lit = base.add(vec3(.24, .14, .045).mul(sweep).mul(rim))
+    const beam = sweep.mul(rim)
+    const glint = mix(vec3(1, .92, .72), vec3(1, .84, .56), night)
+    const lit = mix(base, glint, beam.mul(.55)).add(vec3(.09, .055, .015).mul(beam))
     const reflected = mix(mist, lit, .42).mul(float(.86).sub(night.mul(.24)))
     return vec4(select(cameraPosition.y.lessThan(0), reflected, lit), 1)
   })()

@@ -24,12 +24,20 @@ const toRgba = ([r, g, b], a) => `rgba(${r}, ${g}, ${b}, ${a})`
 export function sampleSkyStyle(hour) {
   const daylight = smoothstep(6.25, 8.5, hour) * (1 - smoothstep(16.25, 18.25, hour))
   const night = 1 - smoothstep(4.5, 6.25, hour) + smoothstep(18.75, 20.5, hour)
+  const dawn = hour < 12 ? 1 - daylight - night : 0
   const twilight = hour < 12 ? [66, 103, 172] : [65, 69, 128]
   const sky = lerpRgb(lerpRgb(twilight, [40, 123, 215], daylight), [8, 14, 41], night)
   const shade = 0.66 + 0.34 * daylight - 0.36 * night
+  const twilightInk = lerpRgb([255, 229, 186], [255, 242, 214], dawn)
+  const heroInk = lerpRgb(lerpRgb(twilightInk, [255, 254, 248], daylight), [214, 232, 255], night)
+  const heroTagline = lerpRgb([255, 255, 255], [232, 241, 255], night)
+  const heroLink = lerpRgb([255, 240, 200], [189, 217, 255], night)
   return {
     '--nav-shade': shade.toFixed(4),
     '--bay-sky': toHex(sky),
+    '--hero-ink': toHex(heroInk),
+    '--hero-tagline': toHex(heroTagline),
+    '--hero-link': toHex(heroLink),
   }
 }
 

@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
 .hero-name {
   width: min(100%, 5em);
   aspect-ratio: 37.75 / 9.75;
-  color: color-mix(in srgb, #fff1d9, #f6fcff calc(100% * var(--nav-shade)));
+  color: var(--hero-ink, #fff1d9);
   font-size: var(--fs-hero);
   font-weight: 400;
   line-height: 1;
@@ -500,9 +500,11 @@ onBeforeUnmount(() => {
 
 .hero-tagline {
   margin-top: clamp(12px, 1.1vw, 18px);
+  color: var(--hero-tagline, #fff);
   text-wrap: pretty;
   font-size: clamp(1.125rem, 1.7vw, 1.5rem);
   line-height: 1.42;
+  transition: color 0.26s ease-out;
   -webkit-user-select: text;
   user-select: text;
 }
@@ -523,7 +525,7 @@ onBeforeUnmount(() => {
 
 .hero-ext-link {
   min-height: 44px;
-  color: #fff0c8;
+  color: var(--hero-link, #fff0c8);
   font-size: clamp(1.125rem, 1.55vw, 1.5rem);
   font-weight: 400;
   gap: 10px;

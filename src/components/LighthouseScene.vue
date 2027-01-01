@@ -57,9 +57,12 @@ function draw(now) {
   if (motion.matches || scene.budget.due(now, sizePending, props.layoutMoving)) {
     if (sizePending) scene.resize(width, height, crop, pixelWidth, pixelHeight)
     if (headingDirty || props.layoutMoving) {
-      const rect = props.heading.getBoundingClientRect()
+      // Measure the layout outside the projected plane so the last frame's
+      // perspective never feeds back into the next fit.
+      const layout = props.heading.parentElement.parentElement.getBoundingClientRect()
       const bounds = surface.value.getBoundingClientRect()
-      scene.fitHeading(rect.x - bounds.x, rect.y - bounds.y, rect.width, rect.height)
+      const size = getComputedStyle(props.heading)
+      scene.fitHeading(layout.x - bounds.x, layout.y - bounds.y, parseFloat(size.width), parseFloat(size.height))
       headingDirty = false
     }
     if (sizePending) {

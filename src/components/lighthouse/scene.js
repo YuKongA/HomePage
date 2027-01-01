@@ -526,7 +526,7 @@ export async function createScene(canvas, props, onDeviceLost) {
     const yaw = still ? 0 : 0.032 * Math.sin(t * 0.43) - 0.13 * pointerX
     const pitch = still ? 0 : 0.009 * Math.sin(t * 0.32) + 0.018 * pointerY
     view.orbit(yaw, pitch)
-    title.place(view.camera)
+    title.place(view.camera, still)
     // Only bust the mirror cache on deliberate pointer motion, not subtle idle breathing.
     const moved = Math.abs(yaw - mirrorYaw) + Math.abs(pitch - mirrorPitch) > 0.012
     if (still || moved || t + .001 >= nextMirror) {

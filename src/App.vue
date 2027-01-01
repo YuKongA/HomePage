@@ -50,30 +50,32 @@
       />
 
       <div class="hero-identity">
-        <h1 ref="heroName" class="hero-name">YuKongA</h1>
-        <p class="hero-tagline">
-          <template v-for="(phrase, index) in copy.hero.tagline" :key="phrase">
-            <template v-if="index && lang === 'en'">{{ ' ' }}</template>
-            <span>{{ phrase }}</span>
-          </template>
-        </p>
-        <div class="hero-cta-row">
-          <a
-            href="https://github.com/YuKongA/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="action-link hero-ext-link"
-          >
-            <span>{{ copy.hero.ctaGithub }}</span>
-          </a>
-          <a
-            href="https://ifdian.net/a/YuKongA/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="action-link hero-ext-link"
-          >
-            <span>{{ copy.hero.ctaSponsor }}</span>
-          </a>
+        <div class="hero-plane">
+          <h1 ref="heroName" class="hero-name">YuKongA</h1>
+          <p class="hero-tagline">
+            <template v-for="(phrase, index) in copy.hero.tagline" :key="phrase">
+              <template v-if="index && lang === 'en'">{{ ' ' }}</template>
+              <span>{{ phrase }}</span>
+            </template>
+          </p>
+          <div class="hero-cta-row">
+            <a
+              href="https://github.com/YuKongA/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="action-link hero-ext-link"
+            >
+              <span>{{ copy.hero.ctaGithub }}</span>
+            </a>
+            <a
+              href="https://ifdian.net/a/YuKongA/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="action-link hero-ext-link"
+            >
+              <span>{{ copy.hero.ctaSponsor }}</span>
+            </a>
+          </div>
         </div>
       </div>
 
@@ -427,6 +429,12 @@ onBeforeUnmount(() => {
   pointer-events: none;
   background: radial-gradient(ellipse, #081d3894 0%, #081d3866 36%, transparent 71%);
   opacity: var(--nav-shade);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-stage:has(.lighthouse-canvas.ready) .hero-plane {
+    transform: var(--hero-projection, none);
+  }
 }
 
 .hero-name {

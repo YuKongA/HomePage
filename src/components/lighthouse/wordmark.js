@@ -87,7 +87,7 @@ function titleMaterial({ time, mist, keyColor, night, day, light, bearing, lante
 }
 
 export function createWordmark(heading, uniforms) {
-  const intro = heading.parentElement
+  const { style } = heading.parentElement
   const mesh = new THREE.Mesh(lettering(), titleMaterial(uniforms))
   mesh.layers.enable(1)
 
@@ -95,45 +95,54 @@ export function createWordmark(heading, uniforms) {
   const opening = new THREE.Vector3()
   const eye = new THREE.Vector3()
   const inverse = new THREE.Quaternion()
-  let units, travelX, travelY
-  let dx = 0, dy = 0
+  const relative = new THREE.Matrix4()
+  let units, pixel, slopeX, slopeY, travelX, travelY
 
   function fit(camera, x, y, width, height) {
     const { fullWidth, fullHeight } = camera.view
     const p = camera.projectionMatrix.elements
-    const cx = ((x - dx + width / 2) * 2 / fullWidth - 1 + p[8]) / p[0]
-    const cy = (1 - (y - dy + height / 2) * 2 / fullHeight + p[9]) / p[5]
-    const pixel = 2 / (fullHeight * p[5])
+    slopeX = ((x + width / 2) * 2 / fullWidth - 1 + p[8]) / p[0]
+    slopeY = (1 - (y + height / 2) * 2 / fullHeight + p[9]) / p[5]
+    pixel = 2 / (fullHeight * p[5])
     // Between the distant ridges and the coastal pines. On phones the heading
     // sits below the horizon: move it forward to keep its baseline above water.
-    const depth = Math.min(23, camera.position.y / Math.max(.01, .052 - cy + (height / 2 + 22) * pixel))
+    const depth = Math.min(23, camera.position.y / Math.max(.01, .052 - slopeY + (height / 2 + 22) * pixel))
     units = pixel * depth
-    opening.set(cx * depth, cy * depth, -depth)
+    opening.set(slopeX * depth, slopeY * depth, -depth)
     anchor.copy(opening).applyQuaternion(camera.quaternion).add(camera.position)
+    mesh.quaternion.copy(camera.quaternion)
     mesh.scale.set(width * units, height * units, width * units)
+    style.transformOrigin = `${width / 2}px ${height / 2}px`
     travelX = Math.min(32, fullWidth * .022)
     travelY = Math.min(12, height * .14)
   }
 
-  function place(camera) {
-    // Project the world anchor once for both the mesh and its HTML links. Limit
-    // travel near the screen edges without pinning the title to the viewport.
-    eye.copy(anchor).sub(camera.position).applyQuaternion(inverse.copy(camera.quaternion).invert())
-    eye.multiplyScalar(opening.z / eye.z)
-    const x = Math.round(travelX * Math.tanh((eye.x - opening.x) / (units * travelX * 2)))
-    const y = Math.round(travelY * Math.tanh((opening.y - eye.y) / (units * travelY * 2)))
-    if (x !== dx || y !== dy) {
-      dx = x
-      dy = y
-      intro.style.translate = `${x}px ${y}px`
+  function place(camera, still) {
+    if (still) {
+      mesh.position.copy(anchor)
+      style.removeProperty('--hero-projection')
+      return
     }
+
+    // Keep the opening orientation in world space, but bound the anchor's
+    // screen-space drift near the edges without snapping it to whole pixels.
+    inverse.copy(camera.quaternion).invert()
+    eye.copy(anchor).sub(camera.position).applyQuaternion(inverse)
+    eye.multiplyScalar(opening.z / eye.z)
+    const dx = travelX * Math.tanh((eye.x - opening.x) / (units * travelX * 2))
+    const dy = travelY * Math.tanh((opening.y - eye.y) / (units * travelY * 2))
     mesh.position.set(opening.x + dx * units, opening.y - dy * units, opening.z)
       .applyQuaternion(camera.quaternion).add(camera.position)
-    mesh.quaternion.copy(camera.quaternion)
+
+    // Project the same front plane for the DOM. Its X/Y axes are camera
+    // right/down; the fourth row applies perspective around the lens center.
+    const r = relative.makeRotationFromQuaternion(inverse.multiply(mesh.quaternion)).elements
+    style.setProperty('--hero-projection', `matrix3d(${r[0] + slopeX * r[2]},${-r[1] - slopeY * r[2]},0,${-pixel * r[2]},${-r[4] - slopeX * r[6]},${r[5] + slopeY * r[6]},0,${pixel * r[6]},0,0,1,0,${dx},${dy},0,1)`)
   }
 
   function dispose() {
-    intro.style.removeProperty('translate')
+    style.removeProperty('--hero-projection')
+    style.removeProperty('transform-origin')
   }
   return { mesh, fit, place, dispose }
 }

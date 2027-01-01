@@ -98,12 +98,11 @@ function setMagnet(control) {
   el.classList.toggle('snapped', !!control)
   if (!control) return
   const moving = control.getAnimations().some(a => a.transitionProperty === 'transform' && a.playState === 'running')
-  const container = control.closest('.hero-identity, .top-nav')
+  const container = control.closest('.hero-plane, .top-nav')
   magnet = { control, container, moving, dirty: true, measure: measureTarget(control) }
   observer.observe(control)
   if (container) observer.observe(container)
-  // The title only moves on whole-pixel steps, not every scene frame.
-  if (container?.classList.contains('hero-identity')) {
+  if (container?.classList.contains('hero-plane')) {
     parallaxObserver ??= new MutationObserver(schedule)
     parallaxObserver.observe(container, { attributeFilter: ['style'] })
   }

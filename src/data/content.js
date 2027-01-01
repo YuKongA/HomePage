@@ -177,7 +177,7 @@ export const content = {
       contributions: 'Open Source',
     },
     hero: {
-      tagline: ['I care about interface craft, and build little tools I want to use myself'],
+      tagline: ['I care about interface craft,', 'and build little tools I want to use myself'],
       ctaGithub: 'GitHub',
       ctaSponsor: 'Afdian',
       scrollHint: 'Scroll down',

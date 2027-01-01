@@ -51,7 +51,12 @@
 
       <div class="hero-identity">
         <h1 ref="heroName" class="hero-name">YuKongA</h1>
-        <p class="hero-tagline"><span v-for="phrase in copy.hero.tagline" :key="phrase">{{ phrase }}</span></p>
+        <p class="hero-tagline">
+          <template v-for="(phrase, index) in copy.hero.tagline" :key="phrase">
+            <template v-if="index && lang === 'en'">{{ ' ' }}</template>
+            <span>{{ phrase }}</span>
+          </template>
+        </p>
         <div class="hero-cta-row">
           <a
             href="https://github.com/YuKongA/"
@@ -459,9 +464,10 @@ onBeforeUnmount(() => {
   user-select: text;
 }
 
-.hero-tagline:lang(zh) span {
+.hero-tagline span {
   display: inline-block;
   max-width: 100%;
+  vertical-align: top;
 }
 
 .hero-cta-row {

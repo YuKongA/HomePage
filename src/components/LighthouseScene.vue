@@ -13,7 +13,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { frameBay } from './lighthouse/framing.js'
 
-const emit = defineEmits(['visibility'])
+const emit = defineEmits(['visibility', 'settled'])
 
 const props = defineProps({
   lit: { type: Boolean, default: true },
@@ -32,6 +32,13 @@ const opening = ref(null)
 const surface = ref(null)
 const canvas = ref(null)
 const painted = ref(false)
+let settled = false
+
+function settle() {
+  if (settled) return
+  settled = true
+  emit('settled')
+}
 
 let scene, motion, resizeObserver, visibilityObserver, resolutionQuery
 let disposed = false
@@ -71,14 +78,23 @@ function draw(now) {
     }
     const dt = previous ? Math.max(0, Math.min((now - previous) / 1000, 0.1)) : 0
     previous = now
-    scene.render(now, dt, motion.matches)
+    try {
+      scene.render(now, dt, motion.matches)
+    } catch (error) {
+      contextLost = true
+      painted.value = false
+      settle()
+      console.warn('Could not render the lighthouse scene', error)
+      return
+    }
     painted.value = true
+    settle()
   }
-  if (!motion.matches) frame = requestAnimationFrame(draw)
+  if (!motion.matches && visible) frame = requestAnimationFrame(draw)
 }
 
 function invalidate() {
-  if (!scene || !width || contextLost || !visible || document.hidden) {
+  if (!scene || !width || contextLost || (settled && !visible) || document.hidden) {
     cancelAnimationFrame(frame)
     frame = 0
   } else if (!frame) {
@@ -143,7 +159,7 @@ function resize(entries) {
   const box = entries.find(entry => entry.target === surface.value)?.devicePixelContentBoxSize?.[0]
   const resized = measure(box)
   if (entries.some(entry => entry.target === props.heading || entry.target === props.heading.parentElement)) headingDirty = true
-  if ((!resized && !headingDirty) || !scene || !visible || document.hidden || contextLost) return
+  if ((!resized && !headingDirty) || !scene || !width || (settled && !visible) || document.hidden || contextLost) return
   // A transition can finish after this frame's draw. The canvas keeps its
   // last rendered height until the next draw; clip it rather than stretch it.
   const now = document.timeline.currentTime ?? performance.now()
@@ -198,13 +214,17 @@ onMounted(async () => {
 
   // Avoid fetching the renderer graph on clients with neither WebGPU nor WebGL 2,
   // without touching the target canvas or creating a throwaway WebGL context.
-  if (!navigator.gpu && !window.WebGL2RenderingContext) return
+  if (!navigator.gpu && !window.WebGL2RenderingContext) {
+    settle()
+    return
+  }
   try {
     const module = await import('./lighthouse/scene.js')
     if (disposed || !canvas.value) return
     const created = await module.createScene(canvas.value, props, () => {
       contextLost = true
       painted.value = false
+      settle()
       syncDrawing()
     })
     if (disposed || !canvas.value) {
@@ -216,6 +236,7 @@ onMounted(async () => {
     resizeObserver.observe(props.heading.parentElement)
   } catch (error) {
     console.warn('Could not initialize the lighthouse renderer', error)
+    settle()
     return
   }
   canvas.value.addEventListener('webglcontextlost', onContextChange)
@@ -228,6 +249,7 @@ onMounted(async () => {
 function onContextChange(event) {
   if (event.type === 'webglcontextlost') event.preventDefault()
   contextLost = event.type === 'webglcontextlost'
+  if (contextLost) settle()
   painted.value = false
   syncDrawing()
 }

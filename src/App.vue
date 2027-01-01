@@ -47,6 +47,7 @@
         :layout-moving="moving"
         :heading="heroName"
         @visibility="onSceneVisibility"
+        @settled="revealPage"
       />
 
       <div class="hero-identity">
@@ -199,6 +200,47 @@ const {
 
 const MiuixShowcase = defineAsyncComponent(() => import('./components/MiuixShowcase.vue'))
 const MiuixHudPanel = defineAsyncComponent(() => import('./components/MiuixHudPanel.vue'))
+
+// A stalled driver must not keep the rest of the page locked indefinitely.
+const startupDeadline = window.setTimeout(revealPage, 15000)
+
+function revealPage() {
+  clearTimeout(startupDeadline)
+  const app = document.getElementById('app')
+  if (!app?.hasAttribute('inert')) return
+  app.removeAttribute('inert')
+
+  const loader = document.getElementById('startup-loading')
+  if (!loader) return
+  loader.inert = true
+  loader.style.pointerEvents = 'none'
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const content = loader.querySelector('.startup-content')
+  content.animate(
+    reduced ? { opacity: [1, 0] } : { opacity: [1, 0], filter: ['blur(0px)', 'blur(4px)'] },
+    { duration: reduced ? 80 : 150, easing: 'ease-out', fill: 'forwards' },
+  )
+
+  // Retract the sky and water from the same seam without moving their gradients.
+  const backdrop = loader.querySelector('.startup-backdrop')
+  const seam = getComputedStyle(loader).getPropertyValue('--waterline').trim()
+  const opening = backdrop.animate(reduced ? { opacity: [1, 0] } : {
+    opacity: [1, 0],
+    clipPath: [
+      `polygon(0 0, 100% 0, 100% ${seam}, 0 ${seam}, 0 ${seam}, 100% ${seam}, 100% 100%, 0 100%)`,
+      'polygon(0 0, 100% 0, 100% 0, 0 0, 0 100%, 100% 100%, 100% 100%, 0 100%)',
+    ],
+  }, {
+    delay: reduced ? 65 : 50,
+    duration: reduced ? 140 : 360,
+    easing: 'cubic-bezier(0.45, 0, 0.2, 1)',
+    fill: 'forwards',
+  })
+  const removeLoader = () => loader.remove()
+  opening.finished.then(removeLoader, removeLoader)
+}
+
+onBeforeUnmount(() => clearTimeout(startupDeadline))
 
 function onSceneVisibility(visible) {
   sceneVisible = visible
@@ -385,13 +427,6 @@ onBeforeUnmount(() => {
     #09163138 calc(var(--sky-bleed) + 0.69 * (130px + var(--safe-top))), transparent);
   opacity: var(--nav-shade);
   transition: opacity 0.26s ease-out;
-}
-
-/* Ark Pixel 12px Prop zh-Hans, subset for the two hero translations. */
-@font-face {
-  font-family: 'Ark Pixel';
-  src: url('/fonts/ark-pixel-hero.woff2') format('woff2');
-  font-display: swap;
 }
 
 .hero-identity {

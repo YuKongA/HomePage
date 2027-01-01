@@ -12,16 +12,229 @@
   <link rel="preconnect" href="https://cdn-font.hyperos.mi.com" crossorigin />
   <link rel="stylesheet" media="print" onload="this.onload=null;this.media='all'"
     href="https://cdn-font.hyperos.mi.com/font/css?family=MiSans_VF:VF:Latin&amp;display=swap" />
+  <style>
+    /* Ark Pixel 12px Prop zh-Hans, subset for the hero translations. */
+    @font-face {
+      font-family: 'Ark Pixel';
+      src: url('/fonts/ark-pixel-hero.woff2') format('woff2');
+      font-display: swap;
+    }
+
+    #startup-loading {
+      --sky: #171f46;
+      --horizon: #594761;
+      --waterline: 49%;
+      --water: #131d35;
+      --glow: #ffbd762e;
+      --ink: #f7e7c9;
+      --muted: #d6dded;
+      --reflection: #9e8eaa;
+      --lantern-reflection: #e7a986;
+      --signal: #ffd08a;
+      --lantern: #c98a57;
+      --lantern-side: #826067;
+      --optic: #ffe4aa;
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: grid;
+      place-items: center;
+      overflow: auto;
+      color: var(--ink);
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+
+    .startup-backdrop {
+      position: absolute;
+      inset: 0;
+      background: #131d35;
+      background:
+        radial-gradient(ellipse at 50% 41%, var(--glow), transparent 47%),
+        linear-gradient(var(--sky), var(--horizon) var(--waterline), var(--water) var(--waterline), var(--sky));
+    }
+
+    :root:not(.m-theme-dark) #startup-loading {
+      --sky: #93b9d5;
+      --horizon: #e2ccb8;
+      --water: #b1c9da;
+      --glow: #fff6dc6b;
+      --ink: #192c44;
+      --muted: #31465e;
+      --reflection: #5d7d99;
+      --lantern-reflection: var(--reflection);
+      --signal: #334f6c;
+      --lantern: #8ca7bc;
+      --lantern-side: #607b93;
+      --optic: #a7bac8;
+    }
+
+    .startup-content {
+      position: relative;
+      display: grid;
+      justify-items: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .startup-beacon {
+      position: relative;
+      width: 168px;
+      height: 126px;
+      margin-bottom: 14px;
+      background:
+        linear-gradient(var(--reflection), transparent) 14px 108px / 36px 2px,
+        linear-gradient(var(--reflection), transparent) 120px 104px / 26px 2px,
+        linear-gradient(90deg, transparent, var(--reflection), transparent) 46px 103px / 76px 2px,
+        linear-gradient(var(--lantern-reflection), transparent) 71px 109px / 26px 2px,
+        linear-gradient(var(--reflection), transparent) 76px 115px / 12px 2px,
+        linear-gradient(var(--lantern-reflection), transparent) 82px 120px / 8px 2px;
+      background-repeat: no-repeat;
+    }
+
+    /* Paint over the glass so the beam connects visibly to the optic. */
+    .startup-beacon::after {
+      content: '';
+      position: absolute;
+      inset: 14px 0 auto;
+      height: 44px;
+      background: linear-gradient(90deg, #ffe4aa96 50%, #ffc98860 60%, #ffc98800 96%);
+      clip-path: polygon(50% 17px, 100% 4px, 100% 35px, 50% 21px);
+    }
+
+    :root:not(.m-theme-dark) .startup-beacon::after { display: none; }
+
+    .startup-tower {
+      position: absolute;
+      top: 46px;
+      left: 60px;
+      width: 48px;
+      height: 57px;
+      background:
+        linear-gradient(#453747, #453747) center 10px / 4px 6px no-repeat,
+        linear-gradient(#453747, #453747) center 24px / 4px 6px no-repeat,
+        linear-gradient(#392f44, #392f44) center 37px / 8px 11px no-repeat,
+        linear-gradient(90deg, #ffeed426 33%, transparent 33% 68%, #352d4652 68%),
+        linear-gradient(#bf6550 8px, #eddac7 8px 20px, #c9715b 20px 31px,
+          #f0dbc4 31px 47px, #b2a4a9 47px 50px, #514e61 50px 55px, #3b374b 55px);
+      clip-path: polygon(9px 0, 39px 0, 39px 21px, 41px 21px, 41px 35px,
+        43px 35px, 43px 47px, 46px 47px, 46px 50px, 48px 50px, 48px 57px,
+        0 57px, 0 50px, 2px 50px, 2px 47px, 5px 47px, 5px 35px,
+        7px 35px, 7px 21px, 9px 21px);
+    }
+
+    .startup-lantern {
+      position: absolute;
+      inset: 22px auto auto 64px;
+      width: 40px;
+      height: 26px;
+      background:
+        linear-gradient(var(--optic), var(--optic)) center 6px / 6px 9px no-repeat,
+        linear-gradient(var(--optic), var(--optic)) center 8px / 10px 5px no-repeat,
+        linear-gradient(90deg, #393246 2px, var(--lantern-side) 2px 7px,
+          #504052 7px 9px, var(--lantern) 9px 19px, #504052 19px 21px,
+          var(--lantern-side) 21px 26px, #393246 26px) center 3px / 28px 15px no-repeat,
+        linear-gradient(#353045, #353045) center top / 32px 4px no-repeat,
+        linear-gradient(#615568 2px, #3a3348 2px) center bottom / 40px 5px no-repeat,
+        linear-gradient(90deg, #3c354a 2px, transparent 2px 36px, #3c354a 36px) center 17px / 38px 4px no-repeat,
+        linear-gradient(#55495c, #55495c) center 18px / 38px 2px no-repeat;
+    }
+
+    .startup-roof {
+      position: absolute;
+      inset: 2px auto auto 65px;
+      width: 38px;
+      height: 22px;
+      background:
+        linear-gradient(90deg, #ffe5af29 32%, transparent 32% 67%, #45294358 67%),
+        linear-gradient(#f09a72 7px, #d27b5b 7px 14px, #ad5747 14px 19px, #45384b 19px);
+      clip-path: polygon(17px 0, 21px 0, 21px 4px, 24px 4px, 24px 7px,
+        27px 7px, 27px 10px, 30px 10px, 30px 13px, 33px 13px, 33px 16px,
+        38px 16px, 38px 22px, 0 22px, 0 16px, 5px 16px, 5px 13px, 8px 13px,
+        8px 10px, 11px 10px, 11px 7px, 14px 7px, 14px 4px, 17px 4px);
+    }
+
+    .startup-name {
+      font: 400 2.25rem/1.1 'Ark Pixel', system-ui, sans-serif;
+    }
+
+    .startup-status {
+      margin: 12px 0 18px;
+      color: var(--muted);
+      font-size: .9375rem;
+    }
+
+    .startup-track {
+      width: 116px;
+      height: 4px;
+      overflow: hidden;
+      background: currentColor;
+      background: color-mix(in srgb, currentColor 28%, transparent);
+      mask-image: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 12px);
+    }
+
+    .startup-track::after {
+      content: '';
+      display: block;
+      width: 32px;
+      height: 100%;
+      margin-left: 36px;
+      background: var(--signal);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .startup-track::after { animation: startup-signal 1.8s steps(8, jump-none) infinite alternate; }
+    }
+
+    #startup-loading[inert] .startup-track::after { animation-play-state: paused; }
+    #startup-loading[data-failed] .startup-track { visibility: hidden; }
+    .startup-status a { color: inherit; }
+
+    @keyframes startup-signal {
+      from { transform: translateX(-36px); }
+      to { transform: translateX(48px); }
+    }
+
+    #app[inert] { visibility: hidden; }
+    html:has(#app[inert]) { overflow: hidden; }
+  </style>
+  <noscript>
+    <style>.startup-status, .startup-track { display: none; }</style>
+  </noscript>
   <script>
     (function () {
       var d = new Date(), h = d.getHours() + d.getMinutes() / 60;
       if (h >= 7.0 && h < 17.35) document.documentElement.classList.remove('m-theme-dark');
     })();
+    window.addEventListener('error', (event) => {
+      if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return;
+      const loader = document.getElementById('startup-loading');
+      if (!loader) return;
+      loader.dataset.failed = '';
+      loader.querySelector('.startup-status span').hidden = true;
+      loader.querySelector('.startup-status a').hidden = false;
+    }, true);
   </script>
 </head>
 
 <body>
-  <div id="app"></div>
+  <div id="startup-loading">
+    <div class="startup-backdrop" aria-hidden="true"></div>
+    <div class="startup-content">
+      <div class="startup-beacon" aria-hidden="true">
+        <div class="startup-tower"></div>
+        <div class="startup-lantern"></div>
+        <div class="startup-roof"></div>
+      </div>
+      <div class="startup-name">YuKongA</div>
+      <p class="startup-status" role="status">
+        <span>正在加载灯塔…</span>
+        <a href="" hidden>加载失败，重新加载</a>
+      </p>
+      <noscript>请启用 JavaScript 后重新加载。</noscript>
+      <div class="startup-track" aria-hidden="true"></div>
+    </div>
+  </div>
+  <div id="app" inert></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 

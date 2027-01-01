@@ -16,8 +16,7 @@ import { frameBay } from './lighthouse/framing.js'
 const emit = defineEmits(['visibility', 'settled'])
 
 const props = defineProps({
-  lit: { type: Boolean, default: true },
-  brightness: { type: Number, default: 78 },
+  brightness: { type: Number, default: 82 },
   atmosphere: { type: String, default: 'dusk' },
   hour: { type: Number, default: null },
   pointerX: { type: Number, default: 0 },
@@ -168,7 +167,7 @@ function resize(entries) {
   draw(now)
 }
 
-watch([() => props.lit, () => props.brightness, () => props.atmosphere, () => props.hour], invalidate)
+watch([() => props.brightness, () => props.atmosphere, () => props.hour], invalidate)
 watch(() => props.layoutMoving, () => {
   headingDirty = true
   invalidate()

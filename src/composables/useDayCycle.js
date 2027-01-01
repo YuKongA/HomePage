@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isLightHour, sampleDayTheme, sampleSkyStyle } from '../data/dayTheme.js'
 
-export const DEFAULT_BRIGHTNESS = 82
+const DEFAULT_BRIGHTNESS = 82
 const CYCLE_DURATION = 40000
 const DEFAULT_ACCENT = '#3482ff'
 
@@ -24,8 +24,9 @@ export function useDayCycle() {
     return h < 7 ? 'dawn' : 'dusk'
   })
 
-  const lighthouseLit = ref(!isLightHour(initialHour))
-  const lighthouseBrightness = ref(DEFAULT_BRIGHTNESS)
+  const defaultBrightness = computed(() => (isLightHour(sceneHour.value) ? 0 : DEFAULT_BRIGHTNESS))
+  let lastLitBrightness = DEFAULT_BRIGHTNESS
+  const lighthouseBrightness = ref(defaultBrightness.value)
   const accentColor = ref(DEFAULT_ACCENT)
 
   let lastTheme = null
@@ -43,10 +44,7 @@ export function useDayCycle() {
       const crossedBoundary = !!lastTheme
       rootEl.classList.toggle('m-theme-dark', !theme.isLight)
       if (crossedBoundary) {
-        lighthouseLit.value = !theme.isLight
-        if (!theme.isLight && lighthouseBrightness.value === 0) {
-          lighthouseBrightness.value = DEFAULT_BRIGHTNESS
-        }
+        lighthouseBrightness.value = theme.isLight ? 0 : lastLitBrightness
       }
     }
 
@@ -102,16 +100,19 @@ export function useDayCycle() {
     stopCycle()
     isLiveTime.value = true
     sceneHour.value = getBrowserHour()
-    lighthouseLit.value = !isLightHour(sceneHour.value)
-    if (lighthouseLit.value && lighthouseBrightness.value === 0) {
-      lighthouseBrightness.value = DEFAULT_BRIGHTNESS
-    }
+    lighthouseBrightness.value = isLightHour(sceneHour.value) ? 0 : lastLitBrightness
     applyDynamicThemeForHour(sceneHour.value)
   }
 
+  const setBrightness = (val) => {
+    lighthouseBrightness.value = val
+    if (val > 0) lastLitBrightness = val
+  }
+
   const resetBrightness = () => {
-    lighthouseBrightness.value = DEFAULT_BRIGHTNESS
-    if (!lighthouseLit.value) lighthouseLit.value = true
+    const target = defaultBrightness.value
+    lighthouseBrightness.value = target
+    if (target > 0) lastLitBrightness = target
   }
 
   const setAccentColor = (hex) => {
@@ -158,14 +159,15 @@ export function useDayCycle() {
     atmosphere,
     isCycling,
     isLiveTime,
-    lighthouseLit,
     lighthouseBrightness,
+    defaultBrightness,
     accentColor,
     iosWebKit,
     setCycleVisible,
     toggleCycle,
     onScrubHour,
     resetToCurrentTime,
+    setBrightness,
     resetBrightness,
     setAccentColor,
   }

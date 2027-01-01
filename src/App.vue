@@ -15,14 +15,14 @@
       <template #settings>
         <MiuixHudPanel
           v-if="hudReady"
-          v-model:lit="lighthouseLit"
-          v-model:brightness="lighthouseBrightness"
-          :default-brightness="DEFAULT_BRIGHTNESS"
+          :brightness="lighthouseBrightness"
+          :default-brightness="defaultBrightness"
           :hour="sceneHour"
           :cycling="isCycling"
           :is-live="isLiveTime"
           :atmosphere="atmosphere"
           :copy="copy.hero.hud"
+          @update:brightness="setBrightness"
           @update:hour="onScrubHour"
           @toggle-cycle="toggleCycle"
           @reset-time="resetToCurrentTime"
@@ -38,7 +38,6 @@
       ref="heroStage"
     >
       <LighthouseScene
-        :lit="lighthouseLit"
         :brightness="lighthouseBrightness"
         :atmosphere="atmosphere"
         :hour="sceneHour"
@@ -118,7 +117,7 @@ import { content } from './data/content'
 import { useHeroLayout } from './heroLayout.js'
 import { viewportStyle } from './heroViewport.js'
 import { fetchLiveStats, mergeLiveStats } from './data/githubStats'
-import { DEFAULT_BRIGHTNESS, useDayCycle } from './composables/useDayCycle.js'
+import { useDayCycle } from './composables/useDayCycle.js'
 import AppIcon from './components/AppIcon.vue'
 import TopNav from './components/TopNav.vue'
 import LighthouseScene from './components/LighthouseScene.vue'
@@ -186,14 +185,15 @@ const {
   atmosphere,
   isCycling,
   isLiveTime,
-  lighthouseLit,
   lighthouseBrightness,
+  defaultBrightness,
   accentColor,
   iosWebKit,
   setCycleVisible,
   toggleCycle,
   onScrubHour,
   resetToCurrentTime,
+  setBrightness,
   resetBrightness,
   setAccentColor,
 } = useDayCycle()

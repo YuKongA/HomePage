@@ -1,12 +1,12 @@
 <template>
   <div class="hud-card" :class="{ 'hud-card--day': atmosphere === 'day' }">
-    <!-- Beacon power & brightness group -->
+    <!-- Beacon brightness group -->
     <div class="hud-control-group">
       <div class="hud-row-label">
         <span class="hud-label-group">
           <span class="hud-label">{{ copy.title }}</span>
           <button
-            v-if="Math.round(brightness) !== defaultBrightness"
+            v-if="roundedBrightness !== defaultBrightness"
             type="button"
             class="hud-mini-btn"
             :aria-label="copy.resetBrightness"
@@ -17,22 +17,15 @@
           </button>
         </span>
 
-        <span class="hud-beacon-right">
-          <TabularNumber
-            class="hud-value"
-            :class="{ 'hud-value--muted': !isLit }"
-            :value="formattedBrightness"
-          />
-          <SpringSwitch
-            :model-value="lit"
-            :aria-label="copy.title"
-            @update:model-value="handleToggle"
-          />
-        </span>
+        <TabularNumber
+          class="hud-value"
+          :class="{ 'hud-value--muted': roundedBrightness === 0 }"
+          :value="formattedBrightness"
+        />
       </div>
 
       <SpringSlider
-        :model-value="effectiveBrightness"
+        :model-value="brightness"
         :display-value="displayBrightness"
         :min="0"
         :max="100"
@@ -102,11 +95,9 @@ import { Pause, Play, Reset } from '../data/uiIcons.js'
 import { useSpring } from '../composables/useSpring.js'
 import AppIcon from './AppIcon.vue'
 import SpringSlider from './SpringSlider.vue'
-import SpringSwitch from './SpringSwitch.vue'
 import TabularNumber from './TabularNumber.vue'
 
 const props = defineProps({
-  lit: { type: Boolean, default: true },
   brightness: { type: Number, default: 82 },
   defaultBrightness: { type: Number, default: 82 },
   hour: { type: Number, default: 18 },
@@ -117,7 +108,6 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'update:lit',
   'update:brightness',
   'update:hour',
   'toggle-cycle',
@@ -127,13 +117,12 @@ const emit = defineEmits([
 
 const lastHour = 23 + 59 / 60
 
-const isLit = computed(() => props.lit && props.brightness > 0)
-const effectiveBrightness = computed(() => (props.lit ? props.brightness : 0))
-const formattedBrightness = computed(() => `${Math.round(effectiveBrightness.value)}%`)
+const roundedBrightness = computed(() => Math.round(props.brightness))
+const formattedBrightness = computed(() => `${roundedBrightness.value}%`)
 
 // ---- Reusable 3D-safe damped springs ----
 let brightDragging = false
-const displayBrightness = useSpring(() => effectiveBrightness.value, {
+const displayBrightness = useSpring(() => props.brightness, {
   stiffness: () => (brightDragging ? 1755 : 322),
   dampingRatio: () => (brightDragging ? 0.9 : 0.96),
   min: 0,
@@ -169,17 +158,9 @@ const periodLabel = computed(() => {
   return props.copy.periods.night
 })
 
-const handleToggle = (val) => {
-  emit('update:lit', val)
-  if (val && props.brightness <= 0) {
-    emit('update:brightness', 65)
-  }
-}
-
 const emitBrightness = (val) => {
   const clamped = Math.round(Math.max(0, Math.min(100, val)))
   if (clamped !== props.brightness) emit('update:brightness', clamped)
-  if ((clamped > 0) !== props.lit) emit('update:lit', clamped > 0)
 }
 
 const onTimeInput = (val) => {
@@ -193,12 +174,10 @@ const onTimeInput = (val) => {
   padding: 16px 18px 18px;
   color: var(--text-primary);
   --m-color-slider-background: rgba(255, 255, 255, 0.16);
-  --m-color-secondary: var(--m-color-slider-background);
 }
 
 .hud-card--day {
   --m-color-slider-background: rgba(20, 36, 68, 0.11);
-  --m-color-secondary: var(--m-color-slider-background);
 }
 
 .hud-divider {
@@ -216,7 +195,7 @@ const onTimeInput = (val) => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 28px;
+  min-height: 24px;
   margin-bottom: 10px;
   font-size: var(--fs-body);
   font-weight: 550;
@@ -232,13 +211,6 @@ const onTimeInput = (val) => {
 .hud-label {
   line-height: 1.3;
   letter-spacing: -0.01em;
-}
-
-.hud-beacon-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
 }
 
 .hud-mini-btn {
@@ -308,12 +280,7 @@ const onTimeInput = (val) => {
     gap: 4px 8px;
   }
 
-  .hud-beacon-right {
-    gap: 8px;
-    margin-inline-start: auto;
-  }
-
-  .hud-row-label > .hud-value {
+  .hud-value {
     margin-inline-start: auto;
   }
 }

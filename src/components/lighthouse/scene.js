@@ -387,7 +387,7 @@ export async function createScene(canvas, props, onDeviceLost) {
   const shadows = createShadows()
   const budget = createFrameBudget()
   const reflection = new THREE.RenderTarget(1, 1)
-  const level = () => props.lit ? props.brightness / 100 : 0
+  const level = () => props.brightness / 100
   const lights = createLights(level())
   const surfaceAtlas = createSurfaceAtlas(randomSequence(86071))
   const skyAtlas = createSkyAtlas()

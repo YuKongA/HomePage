@@ -71,25 +71,14 @@ const LIGHT_AFTERNOON = {
   nav: [255, 252, 248],
 }
 
-// Discrete pure accents (animated via fixed CSS transition instead of muddy RGB interpolation)
-const ACCENT_COOL = '#3482ff' // Miuix Blue (midday & midnight)
-const ACCENT_WARM = '#e69138' // Lighthouse Amber (dawn & dusk)
-
 export function isLightHour(hour) {
   const h = ((hour % 24) + 24) % 24
   return h >= 7.0 && h < 17.35
 }
 
-function accentForHour(h) {
-  // Align warm-accent boundaries with light/dark panel transitions (07:00 & 17:21)
-  const isWarm = (h >= 5.0 && h < 7.0) || (h >= 17.35 && h < 19.75)
-  return isWarm ? ACCENT_WARM : ACCENT_COOL
-}
-
 export function sampleDayTheme(hour) {
   const h = ((hour % 24) + 24) % 24
   const light = isLightHour(h)
-  const accent = accentForHour(h)
 
   if (light) {
     // 07:00 -> 10:00 morning to midday; 14:30 -> 17:20 midday to warm golden afternoon
@@ -110,7 +99,6 @@ export function sampleDayTheme(hour) {
       bgPage: toHex(bg),
       surfaceCard: toHex(card),
       surfaceNav: toRgba(nav, 0.66),
-      accent,
     }
   }
 
@@ -136,6 +124,5 @@ export function sampleDayTheme(hour) {
     bgPage: toHex(bg),
     surfaceCard: toHex(card),
     surfaceNav: toRgba(nav, 0.56),
-    accent,
   }
 }

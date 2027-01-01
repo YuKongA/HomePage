@@ -3,6 +3,7 @@ import { isLightHour, sampleDayTheme, sampleSkyStyle } from '../data/dayTheme.js
 
 export const DEFAULT_BRIGHTNESS = 82
 const CYCLE_DURATION = 40000
+const DEFAULT_ACCENT = '#3482ff'
 
 const getBrowserHour = () => {
   const now = new Date()
@@ -25,22 +26,13 @@ export function useDayCycle() {
 
   const lighthouseLit = ref(!isLightHour(initialHour))
   const lighthouseBrightness = ref(DEFAULT_BRIGHTNESS)
-  const accentColor = ref(sampleDayTheme(initialHour).accent)
+  const accentColor = ref(DEFAULT_ACCENT)
 
-  let hasManualAccent = false
   let lastTheme = null
   let cycleRaf = 0
   let cycleStart = 0
   let cycleVisible = false
   let clockTimer = 0
-
-  const applyAccentCss = (hex) => {
-    const rootStyle = document.documentElement.style
-    if (accentColor.value === hex && rootStyle.getPropertyValue('--accent') === hex) return
-    accentColor.value = hex
-    rootStyle.setProperty('--accent', hex)
-    rootStyle.setProperty('--m-color-primary', hex)
-  }
 
   const applyDynamicThemeForHour = (hour) => {
     const theme = sampleDayTheme(hour)
@@ -61,9 +53,6 @@ export function useDayCycle() {
     if (lastTheme?.bgPage !== theme.bgPage) rootStyle.setProperty('--bg-page', theme.bgPage)
     if (lastTheme?.surfaceCard !== theme.surfaceCard) rootStyle.setProperty('--surface-card', theme.surfaceCard)
     if (lastTheme?.surfaceNav !== theme.surfaceNav) rootStyle.setProperty('--surface-nav', theme.surfaceNav)
-    if (!hasManualAccent && (!lastTheme || theme.accent !== accentColor.value)) {
-      applyAccentCss(theme.accent)
-    }
     lastTheme = theme
   }
 
@@ -112,7 +101,6 @@ export function useDayCycle() {
   const resetToCurrentTime = () => {
     stopCycle()
     isLiveTime.value = true
-    hasManualAccent = false
     sceneHour.value = getBrowserHour()
     lighthouseLit.value = !isLightHour(sceneHour.value)
     if (lighthouseLit.value && lighthouseBrightness.value === 0) {
@@ -127,8 +115,16 @@ export function useDayCycle() {
   }
 
   const setAccentColor = (hex) => {
-    hasManualAccent = true
-    applyAccentCss(hex)
+    if (accentColor.value === hex) return
+    accentColor.value = hex
+    const rootStyle = document.documentElement.style
+    if (hex === DEFAULT_ACCENT) {
+      rootStyle.removeProperty('--accent')
+      rootStyle.removeProperty('--m-color-primary')
+    } else {
+      rootStyle.setProperty('--accent', hex)
+      rootStyle.setProperty('--m-color-primary', hex)
+    }
   }
 
   // The sky interpolates continuously; page colours need only minute precision.

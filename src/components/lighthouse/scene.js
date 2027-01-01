@@ -426,6 +426,7 @@ export async function createScene(canvas, props, onDeviceLost) {
   let pointerX = 0, pointerY = 0
   let pixelWidth, pixelHeight, profile, renderScale
   let mirrorYaw = 0, mirrorPitch = 0, nextMirror = 0
+  const gpuTimer = new THREE.GPUTimer(renderer)
   let canTime = false
   let timing = false, nextSample = 0
 
@@ -501,13 +502,7 @@ export async function createScene(canvas, props, onDeviceLost) {
     onDeviceLost?.(info)
   }
 
-  function render(now, dt, still) {
-    const scale = still ? 1 : budget.scale
-    if (profile !== budget.effects || renderScale !== scale) applyBudget(scale)
-    // Three r187 records every pass while tracking is enabled. Sample just one
-    // complete frame at a time; never stall drawing on the GPU readback.
-    const sample = canTime && !still && !timing && now >= nextSample && budget.sampling
-    if (sample) renderer.backend.trackTimestamp = true
+  function drawScene(dt, still) {
     const t = still ? 0 : uniforms.time.value + dt
     uniforms.time.value = t
     moveTender(uniforms.tenderPose.value, t)
@@ -544,18 +539,31 @@ export async function createScene(canvas, props, onDeviceLost) {
     }
     renderer.setRenderTarget(null)
     renderer.render(scene, view.camera)
-    if (sample) {
+  }
+
+  function render(now, dt, still) {
+    const scale = still ? 1 : budget.scale
+    if (profile !== budget.effects || renderScale !== scale) applyBudget(scale)
+    if (!canTime || still || timing || now < nextSample || !budget.sampling) {
+      drawScene(dt, still)
+      return
+    }
+
+    // Sample all passes in this frame without waiting for GPU readback.
+    gpuTimer.begin()
+    try {
+      drawScene(dt, still)
+    } finally {
       timing = true
       nextSample = now + 215
-      renderer.resolveTimestampsAsync().then(ms => {
-        if (!disposed && ms > 0) budget.recordGpu(now, ms)
-        else canTime = false
+      gpuTimer.end().then(result => {
+        if (result === null) canTime = false
+        else if (!disposed && result.delta > 0) budget.recordGpu(now, result.delta)
         timing = false
       }, () => {
         timing = false
         canTime = false
       })
-      renderer.backend.trackTimestamp = false
     }
   }
 

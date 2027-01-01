@@ -89,7 +89,7 @@
             <div class="live-control-col">
               <div class="live-slider-head">
                 <span>{{ copy.dynamicColor.sliderLabel }}</span>
-                <span class="tabular">{{ Math.round(demoSlider) }}%</span>
+                <TabularNumber class="tabular" :value="`${Math.round(demoSlider)}%`" />
               </div>
               <SpringSlider
                 v-model="demoSlider"
@@ -161,7 +161,13 @@
               />
               <div class="weight-head">
                 <span>{{ copy.symbols.weightLabel }}</span>
-                <span class="weight-value">{{ weightDisplayLabel }}</span>
+                <span class="weight-value">
+                  <template v-if="weightStop">
+                    <span>{{ weightStop.name }}</span>
+                    <span class="weight-sep" aria-hidden="true">·</span>
+                  </template>
+                  <TabularNumber :value="weightNumber" />
+                </span>
               </div>
             </div>
           </div>
@@ -227,6 +233,7 @@ import SpringSlider from './SpringSlider.vue'
 import SpringSwitch from './SpringSwitch.vue'
 import ExternalArrow from './ExternalArrow.vue'
 import StarCount from './StarCount.vue'
+import TabularNumber from './TabularNumber.vue'
 
 defineProps({
   copy: { type: Object, required: true },
@@ -265,11 +272,18 @@ const animatedWeight = useSpring(() => weightValue.value, {
   velocityThreshold: 0.15,
 })
 
-const weightDisplayLabel = computed(() => {
+const weightStop = computed(() => {
   const rounded = Math.round(weightValue.value)
-  const exact = weightStops.find((s) => Math.abs(s.w - rounded) <= 2)
-  return exact ? `${exact.name} · ${exact.w}` : String(rounded)
+  return weightStops.find((s) => Math.abs(s.w - rounded) <= 2) ?? null
 })
+
+const weightNumber = computed(() =>
+  String(weightStop.value ? weightStop.value.w : Math.round(weightValue.value))
+)
+
+const weightDisplayLabel = computed(() =>
+  weightStop.value ? `${weightStop.value.name} · ${weightStop.value.w}` : weightNumber.value
+)
 
 const smoothQuarterPath = (x, y, r, right = 320, bottom = 128) => {
   const f = (v) => v.toFixed(2)
@@ -526,8 +540,14 @@ const renderedSymbols = computed(() => {
 }
 
 .weight-value {
+  display: inline-flex;
+  align-items: baseline;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+}
+
+.weight-sep {
+  margin: 0 0.35em;
 }
 
 /* Community Apps Block */

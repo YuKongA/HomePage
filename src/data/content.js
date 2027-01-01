@@ -72,9 +72,7 @@ export const content = {
       ctaSponsor: '爱发电',
       scrollHint: '向下查看',
       hud: {
-        title: '灯塔',
-        statusOn: '已点亮',
-        statusOff: '已关闭',
+        title: '灯光',
         brightness: '亮度',
         resetBrightness: '恢复默认亮度',
         time: '时间',
@@ -182,9 +180,7 @@ export const content = {
       ctaSponsor: 'Afdian',
       scrollHint: 'Scroll down',
       hud: {
-        title: 'Lighthouse',
-        statusOn: 'Illuminated',
-        statusOff: 'Off',
+        title: 'Beacon',
         brightness: 'Brightness',
         resetBrightness: 'Reset brightness',
         time: 'Time',

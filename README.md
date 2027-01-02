@@ -3,16 +3,19 @@
 [www.yukonga.top](https://www.yukonga.top) — YuKongA 的个人主页。
 
 <p>
-  <img src=".github/preview-light.webp" alt="HomePage daytime preview" width="32.5%" />
-  <img src=".github/preview-dusk.webp" alt="HomePage dusk preview" width="32.5%" />
-  <img src=".github/preview-dark.webp" alt="HomePage night preview" width="32.5%" />
+  <img src=".github/preview-dawn.webp" alt="晨曦" width="49%" />
+  <img src=".github/preview-light.webp" alt="晴昼" width="49%" />
+</p>
+<p>
+  <img src=".github/preview-dusk.webp" alt="暮色" width="49%" />
+  <img src=".github/preview-dark.webp" alt="深夜" width="49%" />
 </p>
 
 ## 功能与结构
 
-- **页面（`src/`）**：Vue 3 + Vite 8，支持中英双语切换、随时间变化的明暗主题与自定义强调色。
-- **灯塔场景（`src/components/lighthouse/`）**：Three.js 实时渲染的体素海湾与灯塔，支持时间调节、24 小时循环与灯光控制。
-- **统计接口（`api/stats.js`）**：Vercel Serverless Function，拉取 GitHub 仓库 Stars 与提交数。
+- **页面（`src/`）**：Vue 3 + Vite 8，支持中英双语、随时间变化的明暗主题与自定义强调色。
+- **灯塔场景（`src/components/lighthouse/`）**：Three.js（WebGPU / WebGL 2）渲染的体素海湾与灯塔，支持亮度调节、时间拖动与 24 小时循环。
+- **统计接口（`api/stats.js`）**：Vercel Serverless Function，拉取 GitHub Stars 与提交数；不可用时回退至静态数据。
 
 ## 开发
 
@@ -36,7 +39,7 @@ node --test src/components/lighthouse/quality.test.js
 
 | 变量 | 用途 | 权限 |
 | --- | --- | --- |
-| `GITHUB_TOKEN` / `GH_TOKEN` | 查询 GitHub Stars 与提交数 | Fine-grained PAT，`Public Repositories (read-only)` |
+| `GITHUB_TOKEN` / `GH_TOKEN` | 提升 GitHub API 限额，未配置时使用匿名请求 | Fine-grained PAT，`Public Repositories (read-only)` |
 
 ## License
 

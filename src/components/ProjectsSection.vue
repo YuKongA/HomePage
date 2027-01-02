@@ -15,7 +15,7 @@
           <div v-if="item.featured" class="project-preview" aria-hidden="true">
             <IconPickerPreview v-if="item.id === 'hq-icon'" />
             <div v-else-if="item.id === 'updater-kmp'" class="update-preview">
-              <img class="app-icon" :src="item.icon" width="44" height="44" loading="lazy" decoding="async" alt="" />
+              <img class="app-icon" :class="item.iconBg && `app-icon--${item.iconBg}`" :src="item.icon" width="44" height="44" loading="lazy" decoding="async" alt="" />
               <div>
                 <strong>HyperOS 4.0</strong>
                 <span class="update-progress"></span>
@@ -35,7 +35,7 @@
           </div>
 
           <div class="project-top">
-            <img v-if="!item.featured || item.id === 'mishka'" class="app-icon" :src="item.icon" width="42" height="42" loading="lazy" decoding="async" alt="" />
+            <img v-if="!item.featured || item.id === 'mishka'" class="app-icon" :class="item.iconBg && `app-icon--${item.iconBg}`" :src="item.icon" width="42" height="42" loading="lazy" decoding="async" alt="" />
             <div class="project-identity">
               <h3>
                 <a
@@ -130,10 +130,6 @@ defineProps({ copy: { type: Object, required: true } })
   background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 9%, transparent), var(--surface-subtle));
 }
 
-.project-preview:has(.update-preview) {
-  background: color-mix(in srgb, #3482ff 12%, transparent);
-}
-
 .update-preview {
   display: flex;
   align-items: center;
@@ -185,10 +181,6 @@ defineProps({ copy: { type: Object, required: true } })
   font-size: var(--fs-title);
   font-weight: 650;
   line-height: 1.3;
-}
-
-.featured h3 {
-  font-size: 1.1875rem;
 }
 
 .project-primary::after {
@@ -258,7 +250,6 @@ defineProps({ copy: { type: Object, required: true } })
 @media (min-width: 681px) and (max-width: 960px) {
   .project-preview:has(.network-preview) { display: none; }
   .featured .project-top img { display: block; }
-  .project-top:has(img) h3 { font-size: var(--fs-title); }
 }
 
 @media (max-width: 680px) {

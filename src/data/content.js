@@ -8,7 +8,7 @@ const projects = [
   },
   {
     id: 'updater-kmp', name: 'Updater-KMP', tag: 'Kotlin Multiplatform', stars: '362', featured: true,
-    repo: 'https://github.com/YuKongA/Updater-KMP', icon: '/projects/updater-kmp.svg',
+    repo: 'https://github.com/YuKongA/Updater-KMP', icon: '/projects/updater-kmp.svg', iconBg: 'miuix-blue',
     zh: '查询 HyperOS 和 MIUI 卡刷包信息',
     en: 'Look up HyperOS and MIUI recovery ROMs across platforms.',
   },
@@ -26,7 +26,7 @@ const projects = [
   },
   {
     id: 'font-weight-test', name: 'Font Weight Test', tag: 'Kotlin Multiplatform', stars: '63',
-    repo: 'https://github.com/YuKongA/Font_Weight_Test-KMP', icon: '/projects/font-weight-test.svg',
+    repo: 'https://github.com/YuKongA/Font_Weight_Test-KMP', icon: '/projects/font-weight-test.svg', iconBg: 'miuix-blue',
     zh: '跨平台测试字体字重与 Unicode 字符显示',
     en: 'Compare font weights and Unicode characters across platforms.',
   },
@@ -140,7 +140,7 @@ export const content = {
           {
             name: 'Eta',
             author: 'Mangi-11',
-            desc: '拥有系统级访问权限的 AI Agent',
+            desc: 'Android 系统级 AI 助手',
             href: 'https://github.com/Mangi-11/Eta',
           },
         ],
@@ -248,7 +248,7 @@ export const content = {
           {
             name: 'Eta',
             author: 'Mangi-11',
-            desc: 'An Android AI agent with system access',
+            desc: 'System-level Android AI assistant',
             href: 'https://github.com/Mangi-11/Eta',
           },
         ],

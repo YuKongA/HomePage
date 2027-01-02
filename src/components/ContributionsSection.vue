@@ -15,26 +15,32 @@
         </a>
       </header>
 
-      <div class="surface-card contrib-list">
+      <div class="contrib-grid">
         <a
           v-for="item in copy.items"
           :key="item.href"
           :href="item.href"
           target="_blank"
           rel="noopener noreferrer"
-          class="surface-link contrib-row"
+          class="surface-card surface-link contrib-card"
         >
-          <img class="app-icon" :src="item.icon" width="48" height="48" loading="lazy" decoding="async" alt="" />
-          <div class="contrib-title">
-            <h3>{{ item.name }}</h3>
-            <span>{{ item.role }}</span>
+          <div class="contrib-top">
+            <img class="app-icon" :src="item.icon" width="42" height="42" loading="lazy" decoding="async" alt="" />
+            <div class="contrib-identity">
+              <h3>{{ item.name }}</h3>
+              <span class="contrib-role">{{ item.role }}</span>
+            </div>
           </div>
-          <p>{{ item.desc }}</p>
-          <span class="commit-count">
-            <strong>{{ item.commits }}</strong>
-            {{ copy.commitUnit(item.commits) }}
-          </span>
-          <ExternalArrow />
+
+          <p class="contrib-desc">{{ item.desc }}</p>
+
+          <div class="contrib-foot">
+            <span class="commit-count">{{ item.commits }} {{ copy.commitUnit(item.commits) }}</span>
+            <span class="contrib-destination" aria-hidden="true">
+              GitHub
+              <ExternalArrow />
+            </span>
+          </div>
         </a>
       </div>
     </div>
@@ -64,129 +70,81 @@ defineProps({ copy: { type: Object, required: true } })
   top: 3px;
 }
 
-.contrib-list {
-  --inset: 24px;
-  --gap: 18px;
-  --icon: 48px;
-}
-
-.contrib-row {
-  position: relative;
+.contrib-grid {
   display: grid;
-  grid-template-columns: var(--icon) minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 4px var(--gap);
-  padding: 20px var(--inset);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.contrib-row:first-child {
-  border-start-start-radius: inherit;
-  border-start-end-radius: inherit;
-}
-
-.contrib-row:last-child {
-  border-end-start-radius: inherit;
-  border-end-end-radius: inherit;
-}
-
-.contrib-row + .contrib-row::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: calc(var(--inset) + var(--icon) + var(--gap)) var(--inset);
-  height: 1px;
-  background: var(--border-subtle);
-}
-
-.app-icon {
-  grid-area: 1 / 1 / 3;
-  width: var(--icon);
-  height: var(--icon);
-}
-
-.external-arrow {
-  grid-area: 1 / 4 / 3;
-}
-
-.contrib-title {
-  grid-column: 2;
-  overflow-wrap: anywhere;
+.contrib-card {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 12px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 22px 14px;
 }
 
-.contrib-title h3 {
+.contrib-top, .contrib-foot, .contrib-destination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.contrib-identity {
+  overflow-wrap: anywhere;
+}
+
+.contrib-identity h3 {
   font-size: var(--fs-title);
   font-weight: 650;
   line-height: 1.3;
 }
 
-.contrib-title span, .commit-count {
+.contrib-role, .contrib-foot {
   font-size: var(--fs-meta);
   color: var(--text-secondary);
 }
 
-.contrib-row p {
-  grid-area: 2 / 2;
+.contrib-desc {
+  flex: 1;
+  font-size: var(--fs-body);
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.contrib-foot {
+  min-height: 32px;
+  flex-wrap: wrap;
 }
 
 .commit-count {
-  grid-area: 1 / 3 / 3;
-  text-align: end;
+  margin-inline-end: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
-.commit-count strong {
-  display: block;
-  color: var(--text-primary);
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: 1.3;
+.contrib-destination {
+  gap: 5px;
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .contrib-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 680px) {
   .contrib-head .more-link {
     top: 2px;
   }
-  .contrib-list {
-    --inset: 16px;
-    --gap: 12px;
-    --icon: 40px;
+
+  .contrib-card {
+    padding: 18px 18px 12px;
   }
 
-  .contrib-row {
-    grid-template-columns: var(--icon) minmax(0, 1fr) auto;
-    padding-block: 16px;
-    row-gap: 10px;
-  }
-
-  .app-icon, .commit-count {
-    grid-row: 1;
-  }
-
-  .contrib-title {
-    flex-direction: column;
-  }
-
-  .contrib-row p {
-    grid-column: 1 / 3;
-    font-size: 0.875rem;
-  }
-
-  .external-arrow {
-    grid-area: 2 / 3;
-    justify-self: end;
-  }
-
-  .contrib-row + .contrib-row::before {
-    inset-inline-start: var(--inset);
-  }
-
-  .commit-count strong {
-    font-size: var(--fs-title);
+  .contrib-foot {
+    gap: 6px;
   }
 }
 </style>

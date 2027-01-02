@@ -1,12 +1,12 @@
 <template>
   <span class="star-count" :aria-label="`${count} stars`">
-    <AppIcon :icon="Favorites" :size="13" class="star-count-icon" />
+    <AppIcon :icon="StarFill" :size="13" class="star-count-icon" />
     <span>{{ count }}</span>
   </span>
 </template>
 
 <script setup>
-import { Favorites } from '../data/uiIcons.js'
+import { StarFill } from '../data/uiIcons.js'
 import AppIcon from './AppIcon.vue'
 
 defineProps({

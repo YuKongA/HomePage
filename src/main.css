@@ -12,6 +12,12 @@
   initial-value: #3482ff;
 }
 
+@property --miuix-blue {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #3482ff;
+}
+
 @property --bg-page {
   syntax: '<color>';
   inherits: true;
@@ -48,6 +54,7 @@
     background-color 0.26s ease-out,
     --accent 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     --m-color-primary 0.45s cubic-bezier(0.32, 0.72, 0, 1),
+    --miuix-blue 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     --bg-page 0.45s cubic-bezier(0.32, 0.72, 0, 1),
     --surface-card 0.45s cubic-bezier(0.32, 0.72, 0, 1);
   --radius-card: 22px;
@@ -62,6 +69,7 @@
   --fs-meta: 0.8125rem;
 
   /* Light theme tokens (active in Daylight atmosphere) */
+  --miuix-blue: #3482ff;
   --m-color-primary: #3482ff;
   --m-color-on-primary: #fff;
   --m-color-secondary: #e6e6e6;
@@ -90,6 +98,8 @@
 }
 
 html.m-theme-dark {
+  --accent: #277af7;
+  --miuix-blue: #277af7;
   --m-color-primary: #277af7;
   --m-color-on-primary: #fff;
   --m-color-secondary: #505050;
@@ -278,6 +288,10 @@ img {
   object-fit: contain;
 }
 
+.app-icon--miuix-blue {
+  background: var(--miuix-blue);
+}
+
 .external-arrow {
   color: var(--text-secondary);
   flex: none;
@@ -287,15 +301,10 @@ img {
 .more-link {
   margin-inline-end: -6px;
   min-height: 32px;
-  font-size: 0.875rem;
 }
 
 .more-link, .project-live {
   transition: color 0.18s ease, background-color 0.18s ease, transform 0.15s ease-out;
-}
-
-.contrib-row {
-  transition: background-color 0.18s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {

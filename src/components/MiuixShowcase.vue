@@ -73,7 +73,7 @@
                   :aria-label="swatch.name"
                   class="swatch-btn"
                   :class="{ active: accent === swatch.hex }"
-                  :style="{ '--swatch': swatch.hex }"
+                  :style="{ '--swatch': swatch.id === 'blue' ? 'var(--miuix-blue)' : swatch.hex }"
                   @click="emit('update:accent', swatch.hex)"
                 >
                   <span class="swatch-inner"></span>
@@ -86,17 +86,16 @@
               <SpringSwitch v-model="demoToggle" :aria-label="copy.dynamicColor.toggleLabel" />
             </div>
             <div class="live-divider" aria-hidden="true"></div>
-            <div class="live-control-col">
-              <div class="live-slider-head">
-                <span>{{ copy.dynamicColor.sliderLabel }}</span>
-                <TabularNumber class="tabular" :value="`${Math.round(demoSlider)}%`" />
-              </div>
+            <div class="live-control-row">
+              <span>{{ copy.dynamicColor.sliderLabel }}</span>
               <SpringSlider
                 v-model="demoSlider"
+                class="live-slider"
                 :min="0"
                 :max="100"
                 :step="1"
                 :aria-label="copy.dynamicColor.sliderLabel"
+                :aria-valuetext="`${Math.round(demoSlider)}%`"
               />
             </div>
           </div>
@@ -243,11 +242,12 @@ defineProps({
 const emit = defineEmits(['update:accent'])
 
 const accents = [
-  { id: 'blue', name: 'Miuix Blue', hex: '#3482ff' },
-  { id: 'amber', name: 'Lighthouse Amber', hex: '#e69138' },
-  { id: 'violet', name: 'Twilight Violet', hex: '#7a63ff' },
-  { id: 'emerald', name: 'Pine Emerald', hex: '#23a974' },
   { id: 'rose', name: 'Sunset Rose', hex: '#df5a78' },
+  { id: 'amber', name: 'Lighthouse Amber', hex: '#e69138' },
+  { id: 'emerald', name: 'Pine Emerald', hex: '#23a974' },
+  { id: 'teal', name: 'Harbor Teal', hex: '#1698b0' },
+  { id: 'blue', name: 'Miuix Blue', hex: '#3482ff' },
+  { id: 'violet', name: 'Twilight Violet', hex: '#7a63ff' },
 ]
 
 const demoToggle = ref(true)
@@ -459,24 +459,23 @@ const renderedSymbols = computed(() => {
   background: var(--border-subtle);
 }
 
-.live-control-row,
-.live-slider-head {
+.live-control-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
   font-size: var(--fs-meta);
   color: var(--text-primary);
 }
 
-.live-control-col {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.live-control-row > span {
+  flex-shrink: 0;
 }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
+.live-control-row .live-slider {
+  width: 196px;
+  flex: 0 1 196px;
 }
 
 /* 3. Continuous Corners */
@@ -561,7 +560,7 @@ const renderedSymbols = computed(() => {
   justify-content: space-between;
   gap: 8px;
   margin: -9px 0 7px 4px;
-  font-size: 0.875rem;
+  font-size: var(--fs-meta);
   font-weight: 500;
   line-height: 1.4;
   color: var(--text-secondary);
@@ -593,9 +592,9 @@ const renderedSymbols = computed(() => {
 
 .eco-name {
   display: block;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--fs-title);
+  font-weight: 650;
+  line-height: 1.3;
 }
 
 .eco-author {
@@ -605,9 +604,8 @@ const renderedSymbols = computed(() => {
 
 .eco-desc {
   margin-top: 8px;
-  font-size: 0.875rem;
+  font-size: var(--fs-body);
   color: var(--text-secondary);
-  line-height: 1.5;
 }
 
 .eco-card .external-arrow {

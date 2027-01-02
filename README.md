@@ -2,14 +2,24 @@
 
 [www.yukonga.top](https://www.yukonga.top) — YuKongA 的个人主页。
 
-<p>
-  <img src=".github/preview-dawn.webp" alt="晨曦" width="49%" />
-  <img src=".github/preview-light.webp" alt="晴昼" width="49%" />
-</p>
-<p>
-  <img src=".github/preview-dusk.webp" alt="暮色" width="49%" />
-  <img src=".github/preview-dark.webp" alt="深夜" width="49%" />
-</p>
+<table>
+  <tr>
+    <th width="50%"><sub>晨曦</sub></th>
+    <th width="50%"><sub>晴昼</sub></th>
+  </tr>
+  <tr>
+    <td align="center"><img src=".github/preview-dawn.webp" alt="晨曦" /></td>
+    <td align="center"><img src=".github/preview-light.webp" alt="晴昼" /></td>
+  </tr>
+  <tr>
+    <th width="50%"><sub>暮色</sub></th>
+    <th width="50%"><sub>深夜</sub></th>
+  </tr>
+  <tr>
+    <td align="center"><img src=".github/preview-dusk.webp" alt="暮色" /></td>
+    <td align="center"><img src=".github/preview-dark.webp" alt="深夜" /></td>
+  </tr>
+</table>
 
 ## 功能与结构
 

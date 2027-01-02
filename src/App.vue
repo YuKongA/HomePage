@@ -100,14 +100,18 @@
           @update:accent="setAccentColor"
         />
       </section>
-      <ProjectsSection :copy="copy.projects" />
-      <ContributionsSection :copy="copy.contributions" />
+      <section id="projects" class="section-block section-deferred">
+        <ProjectsSection v-if="showcaseReady" :copy="copy.projects" />
+      </section>
+      <section id="contributions" class="section-block section-deferred">
+        <ContributionsSection v-if="showcaseReady" :copy="copy.contributions" />
+      </section>
     </main>
 
     <FooterSection :copy="copy.footer" />
   </div>
   <PageScrollbar :label="copy.nav.scrollbar" />
-  <PageCursor :layout-progress="progress" />
+  <PageCursor v-if="desktopCursorReady" :layout-progress="progress" />
 </template>
 
 <script setup>
@@ -121,11 +125,8 @@ import { useDayCycle } from './composables/useDayCycle.js'
 import AppIcon from './components/AppIcon.vue'
 import TopNav from './components/TopNav.vue'
 import LighthouseScene from './components/LighthouseScene.vue'
-import ProjectsSection from './components/ProjectsSection.vue'
-import ContributionsSection from './components/ContributionsSection.vue'
 import FooterSection from './components/FooterSection.vue'
 import PageScrollbar from './components/PageScrollbar.vue'
-import PageCursor from './components/PageCursor.vue'
 
 const lang = ref('zh')
 const liveStats = ref(null)
@@ -198,8 +199,19 @@ const {
   setAccentColor,
 } = useDayCycle()
 
-const MiuixShowcase = defineAsyncComponent(() => import('./components/MiuixShowcase.vue'))
+let belowFoldPromise = null
+const loadBelowFold = () => (belowFoldPromise ??= import('./components/belowFold.js'))
+const MiuixShowcase = defineAsyncComponent(() => loadBelowFold().then((m) => m.MiuixShowcase))
+const ProjectsSection = defineAsyncComponent(() => loadBelowFold().then((m) => m.ProjectsSection))
+const ContributionsSection = defineAsyncComponent(() => loadBelowFold().then((m) => m.ContributionsSection))
 const MiuixHudPanel = defineAsyncComponent(() => import('./components/MiuixHudPanel.vue'))
+const PageCursor = defineAsyncComponent(() => import('./components/PageCursor.vue'))
+
+const desktopCursorQuery = window.matchMedia(
+  'screen and (hover: hover) and (pointer: fine) and (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-motion: no-preference)'
+)
+const desktopCursorReady = ref(desktopCursorQuery.matches)
+const onCursorQuery = (e) => { if (e.matches) desktopCursorReady.value = true }
 
 // A stalled driver must not keep the rest of the page locked indefinitely.
 const startupDeadline = window.setTimeout(revealPage, 15000)
@@ -322,6 +334,7 @@ onMounted(() => {
   window.addEventListener('blur', onPointerLeave)
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onResize, { passive: true })
+  if (!desktopCursorReady.value) desktopCursorQuery.addEventListener('change', onCursorQuery)
 
   if (!showcaseReady.value) {
     loadShowcase = () => {
@@ -370,6 +383,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('blur', onPointerLeave)
   window.removeEventListener('scroll', onScroll)
   window.removeEventListener('resize', onResize)
+  desktopCursorQuery.removeEventListener('change', onCursorQuery)
   if (loadShowcase) window.removeEventListener('hashchange', loadShowcase)
   showcaseObserver?.disconnect()
 })
@@ -604,8 +618,13 @@ onBeforeUnmount(() => {
   scroll-margin-top: 16px;
 }
 
-#miuix:empty {
+#miuix:empty,
+#projects:empty {
   min-height: 720px;
+}
+
+#contributions:empty {
+  min-height: 260px;
 }
 
 @media (max-height: 655px) {

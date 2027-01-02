@@ -1,7 +1,6 @@
 <template>
-  <section id="contributions" class="section-block section-deferred">
-    <div class="container">
-      <header class="section-head contrib-head">
+  <div class="container">
+    <header class="section-head contrib-head">
         <h2 class="section-title">{{ copy.title }}</h2>
         <a
           class="action-link more-link"
@@ -44,7 +43,6 @@
         </a>
       </div>
     </div>
-  </section>
 </template>
 
 <script setup>

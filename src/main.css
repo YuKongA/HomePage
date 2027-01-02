@@ -292,6 +292,11 @@ img {
   background: var(--miuix-blue);
 }
 
+.app-icon--white {
+  background: #fff;
+  padding: 6px;
+}
+
 .external-arrow {
   color: var(--text-secondary);
   flex: none;

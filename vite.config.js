@@ -1,8 +1,28 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+function preloadLighthouseChunks() {
+  return {
+    name: 'preload-lighthouse-chunks',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        if (!ctx.bundle) return
+        const chunks = Object.values(ctx.bundle).filter(
+          (item) => item.type === 'chunk' && (item.name === 'scene' || item.name === 'three')
+        )
+        return chunks.map((chunk) => ({
+          tag: 'link',
+          attrs: { rel: 'modulepreload', crossorigin: true, href: `./${chunk.fileName}` },
+          injectTo: 'head',
+        }))
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), preloadLighthouseChunks()],
   base: './',
   css: {
     transformer: 'lightningcss',

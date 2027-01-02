@@ -1,7 +1,6 @@
 Project artwork — upstream sources and licenses
 
-miuix-skills.webp — Miuix example icon, Copyright 2025 compose-miuix-ui contributors, Apache-2.0.
-Cropped, flattened on white and resized to WebP on 2026-12-31.
+miuix-icon.webp (parent directory) — Miuix example icon, Copyright 2025 compose-miuix-ui contributors, Apache-2.0.
 https://github.com/compose-miuix-ui/miuix/tree/beb68883977921d86466cf82f892ff82ee682257/example/android/src/main/res
 
 updater-kmp.svg — Apache-2.0, converted from Android XML on 2026-12-31

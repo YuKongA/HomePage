@@ -20,7 +20,7 @@ const projects = [
   },
   {
     id: 'miuix-skills', name: 'miuix-skills', tag: 'Agent Skills', stars: '64',
-    repo: 'https://github.com/compose-miuix-ui/miuix-skills', icon: '/projects/miuix-skills.webp',
+    repo: 'https://github.com/compose-miuix-ui/miuix-skills', icon: '/miuix-icon.webp', iconBg: 'white',
     zh: '用于构建 Miuix 界面的 Agent 技能集',
     en: 'Agent skills for building Miuix interfaces.',
   },

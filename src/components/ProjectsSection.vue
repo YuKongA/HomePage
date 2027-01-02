@@ -1,7 +1,6 @@
 <template>
-  <section id="projects" class="section-block section-deferred">
-    <div class="container">
-      <header class="section-head">
+  <div class="container">
+    <header class="section-head">
         <h2 class="section-title">{{ copy.title }}</h2>
       </header>
 
@@ -70,7 +69,6 @@
         </article>
       </div>
     </div>
-  </section>
 </template>
 
 <script setup>
